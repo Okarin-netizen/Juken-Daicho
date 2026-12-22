@@ -196,9 +196,17 @@ textarea {
   border-radius: 8px;
   background: var(--card);
 }
+/* いま選ばれている所の枠。赤は入力の誤りに使うので、青にする */
 :focus-visible {
-  outline: 3px solid var(--acc);
+  outline: 3px solid var(--foc);
   outline-offset: 2px;
+}
+header.top :focus-visible,
+nav.side :focus-visible {
+  outline-color: #9cc3ff;
+}
+.rp h2:focus {
+  outline: none;
 }
 header.top {
   background: var(--top);
@@ -1031,7 +1039,7 @@ dialog.rp {
   font-size: 14px;
   color: var(--mut);
 }
-.ml-f label {
+.ml-f > label {
   display: block;
   margin-top: 10px;
 }
@@ -1207,6 +1215,7 @@ dialog.rp {
   --line: light-dark(#a9bedd, #34446a);
   --br: light-dark(#1f2a44, #d5deef);
   --acc: light-dark(#c8322b, #ff8a80);
+  --foc: light-dark(#2f6fd0, #8fb8f0);
   --card: light-dark(#ffffff, #18203a);
   --top: #23304d;
   --pass: light-dark(#1f4e8c, #8fb8f0);
@@ -6104,7 +6113,7 @@ function bindSetup(m) {
   );
 }
 function nextBar(p) {
-  if (!setupOpen()) return;
+  if (p === "home" || !setupOpen()) return; // ホームには準備の一覧そのものがある
   const S0 = setupSteps(),
     i = S0.findIndex((x) => !x[0]),
     cur = S0.findIndex((x) => x[2] === "#" + p),
@@ -9794,7 +9803,7 @@ function ledger() {
         const ss = active().filter(canEdit).sort(sortS);
         ask(
           "受験を追加する生徒",
-          `<label>生徒(名前の一部でしぼりこめます)<input id="lq" placeholder="例 1組、佐藤"></label><select id="ls" size="10" style="width:100%;margin-top:6px">${ss.map((s) => `<option value="${s.id}">${s.kumi}組${s.ban}番 ${esc(s.name)}</option>`).join("")}</select>`,
+          `<label>生徒(名前の一部でしぼりこめます)<input id="lq" style="margin-left:8px" placeholder="例 1組、佐藤"></label><select id="ls" size="10" style="width:100%;margin-top:6px">${ss.map((s) => `<option value="${s.id}">${s.kumi}組${s.ban}番 ${esc(s.name)}</option>`).join("")}</select>`,
           [
             [
               "この生徒に追加",
@@ -10215,7 +10224,7 @@ function sendPage() {
           sd = sendOf(a),
           ed = canEdit(s) ? "" : "disabled",
           late = !sd.sent && i.applyTo && diff(i.applyTo, t) <= 3;
-        return `<tr><td><input type="checkbox" class="ck" data-a="${a.id}" style="min-height:0;width:24px;height:24px" aria-label="選ぶ"></td><td style="white-space:nowrap"><a href="#student-${s.id}">${esc(sName(s))}</a></td><td>${esc(short(i.name))} <span class="tag">${esc(i.type)}</span></td><td>${esc(modeOf(a).doc)}</td><td class="${late ? "alert" : ""}">${md(i.applyTo) || "—"}</td>
+        return `<tr><td><input type="checkbox" class="ck" data-a="${a.id}" style="min-height:0;width:24px;height:24px" aria-label="選ぶ"></td><td style="white-space:nowrap"><a href="#student-${s.id}">${esc(sName(s))}</a></td><td>${esc(short(i.name))} <span class="tag">${esc(i.type)}</span></td><td style="white-space:nowrap">${esc(modeOf(a).doc)}</td><td class="${late ? "alert" : ""}">${md(i.applyTo) || "—"}</td>
       <td><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-sd="${a.id}|made" ${sd.made ? "checked" : ""} ${ed} style="min-height:0;width:24px;height:24px"><span class="tag">${sd.made ? md(sd.made).replace(/\(.\)/, "") : ""}</span></label></td>
       <td>${sd.env ? `<span class="tag">印刷済み ${md(sd.env).replace(/\(.\)/, "")}</span>` : '<span class="tag">—</span>'}</td>
       <td><input type="date" data-sd="${a.id}|sent" value="${esc(sd.sent || "")}" ${ed} style="width:10.5em" aria-label="発送日"></td>
@@ -10740,7 +10749,7 @@ function tsuiPage() {
   }
   ${
     ed
-      ? `<div class="bar"><select id="tsa" aria-label="追検査を受ける生徒"><option value="">追検査を受ける生徒を選ぶ</option>${opt(
+      ? `<div class="bar"><select id="tsa" style="max-width:none" aria-label="追検査を受ける生徒"><option value="">追検査を受ける生徒を選ぶ</option>${opt(
           pubA.map((a) => [a.id, `${S(a.sid).kumi}組${S(a.sid).ban}番 ${S(a.sid).name} ・ ${short(info(a).name)}`]),
           "",
         )}</select><button type="button" id="tsadd">追加</button></div>`
@@ -11658,7 +11667,7 @@ function schoolPrint() {
   ];
   st.pcols ??= COLS.filter((c) => c[2]).map((c) => c[0]);
   m.innerHTML = `<div class="noprint"><h1>学校別の印刷</h1><p class="sub">学校(入試区分)ごとに1枚ずつ、受験者の名簿を印刷します。調査書の発送や、試験当日の確認に使えます。下が印刷の見本です。</p>
-  <div class="bar"><select id="fs" aria-label="学校"><option value="">受験者のいるすべての学校</option>${opt(
+  <div class="bar"><select id="fs" style="max-width:17em" aria-label="学校"><option value="">受験者のいるすべての学校</option>${opt(
     schoolOpts()
       .filter((c) => pScIds.has(c.id))
       .map((c) => [c.id, c.name]),
@@ -12298,8 +12307,13 @@ function restoreApp(x) {
 }
 
 /* ---------- このアプリについて(更新履歴・ライセンス) ---------- */
-const APP_VER = "1.15";
+const APP_VER = "1.16";
 const CHANGES = [
+  [
+    "1.16",
+    "2026-12-22",
+    "開いたときに「本番モード」が赤い枠で囲まれていたのを直した。いま選ばれている所の枠は青にし、赤は入力の誤りだけに使う。最初の画面と名前を選ぶ画面では、どのボタンも選ばれていない状態で始まる(Enter を押しただけでは進まない)。あわせて、本番の台帳を作る画面の欄のずれ、調査書の送付の「郵送」の折り返し、長い選択欄の文字切れ、ホームで「はじめの準備」が2回出ていたのを直した。操作とデータの形は変えていない。",
+  ],
   [
     "1.15",
     "2026-12-22",
@@ -13084,6 +13098,12 @@ function demo() {
 
 /* ==================== 第6部 起動 ==================== */
 /* ---------- 起動 ---------- */
+/* 選ぶ画面を開いたときは見出しに合わせる。ボタンに合わせると、選んでいないのに選んだように見え、Enter で進んでしまう */
+function focusTitle(dl) {
+  const h = dl.querySelector("h2");
+  h.tabIndex = -1;
+  h.focus();
+}
 function rolePick() {
   if (sessionStorage.getItem("jd-role")) return;
   const T = D.teachers || [],
@@ -13131,9 +13151,7 @@ function rolePick() {
       }),
   );
   dl.showModal();
-  const m = me(),
-    cur = dl.querySelector(m ? `[data-p="${m.id}"]` : `[data-r="${D.role || "主事"}"]`);
-  (cur || dl.querySelector("[data-r],[data-p]")).focus();
+  focusTitle(dl);
 }
 /* ---------- 入口(本番モードと練習モード) ---------- */
 function migrateMode() {
@@ -13246,7 +13264,7 @@ function modeLaunch() {
         } catch (e) {}
         done("prac", null, "練習データを最初の状態に戻しました");
       };
-    dl.querySelector("#mlR").focus();
+    focusTitle(dl);
   };
   const first = () => {
     dl.innerHTML = `<div class="rp-in"><h2 id="mlT">本番の台帳を開く</h2><p class="rp-s">このパソコンで本番モードを使うのは初めてです。</p>
@@ -13260,7 +13278,7 @@ function modeLaunch() {
     dl.querySelector("#mlO").onclick = () => openFile();
     dl.querySelector("#mlN").onclick = make;
     dl.querySelector("#mlB").onclick = top;
-    (l || dl.querySelector(fsa ? "#mlO" : "#mlN")).focus();
+    focusTitle(dl);
   };
   const make = () => {
     dl.innerHTML = `<div class="rp-in ml-f"><h2 id="mlT">本番の台帳を作る</h2><p class="rp-s">空の台帳を作ります。このあと、名簿を取り込み、教員名簿を登録してください。できた台帳は「データ」から校務用の共有フォルダのファイルに保存し、ほかの先生はそのファイルを開いて使います。</p>
@@ -13288,6 +13306,7 @@ function modeLaunch() {
     };
     dl.querySelector("#mlj").focus();
   };
+  $("#main").innerHTML = ""; // 後ろに「読み込み中…」を残さない
   document.body.append(dl);
   dl.addEventListener("cancel", (e) => e.preventDefault());
   dl.showModal();
