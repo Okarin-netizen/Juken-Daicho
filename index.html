@@ -4422,14 +4422,14 @@ const chanceText = (c) =>
 
 /* ---------- 保存 ---------- */
 let BK = "juken-daicho-backup";
-function backup() {
+function backup(force) {
   // 保存の直前の版を残す。2分以内の続けての保存は1つにまとめ、新しい20版まで
   try {
     const prev = localStorage.getItem(KEY);
     if (!prev) return;
     let L = JSON.parse(localStorage.getItem(BK) || "[]");
     const now = Date.now();
-    if (L[0] && now - L[0].t < 120000) return;
+    if (!force && L[0] && now - L[0].t < 120000) return;
     L.unshift({ t: now, at: stamp(), by: roleLbl(), data: prev });
     while (L.length > 20) L.pop();
     while (L.length > 1 && L.reduce((t, x) => t + x.data.length, 0) > 2500000) L.pop();
@@ -4469,6 +4469,7 @@ function save(msg) {
       }
     }
   }
+  if (MODE === "real" && !fh) localOnly(true);
   markPending();
   clearTimeout(save.nt);
   save.nt = setTimeout(() => {
@@ -4615,6 +4616,7 @@ function markPending() {
 }
 /* ファイルを開いた(または作る)ときの初期化 */
 function adopt(h, text) {
+  if (h) localOnly(false);
   fh = h;
   fbase = text;
   fsPend = 0;
@@ -4742,6 +4744,37 @@ const IDB = (mode, fn) =>
     r.onerror = () => rej(r.error);
   });
 let lastFh = null;
+/* 読んだJSONが、今のモードで開いてよい台帳か確かめる。だめなら理由を投げる */
+function checkLedger(d, mode) {
+  if (!d || !Array.isArray(d.students) || !Array.isArray(d.apps)) throw Error("受験台帳のデータファイルではありません");
+  if (mode === "real" && !d.real && d.demoV) throw Error("練習用(架空の生徒)のデータなので、本番では開けません");
+  if (mode === "prac" && d.real) throw Error("本番の台帳(実際の生徒のデータ)なので、練習モードには入れられません");
+  return d;
+}
+/* ファイルを開かずに本番で入力した分があるかの印(このパソコンの中だけ) */
+const LOCAL_ONLY = "juken-daicho-localonly";
+const localOnly = (v) => {
+  try {
+    if (v === undefined) return MODE === "real" && !fh && !!localStorage.getItem(LOCAL_ONLY);
+    v ? localStorage.setItem(LOCAL_ONLY, "1") : localStorage.removeItem(LOCAL_ONLY);
+  } catch (e) {}
+  return false;
+};
+const leaveLocal = () => {
+  if (!localOnly()) return true;
+  if (!confirm("共有フォルダのファイルを開かずに入力した分が、このパソコンにあります。ファイルを開くと、その入力は画面から消え、ファイルにも入りません(「変更履歴とバックアップ」の前の版には残ります)。開きますか。")) return false;
+  backup(true);
+  return true;
+};
+/* 別の台帳に替わったあと: 使う人がその台帳の教員名簿にいなければ、名前(立場)を選び直す。
+   そのままだと、最後に保存した人の立場で入ってしまう */
+function recheckMe() {
+  if (me() || (!sessionStorage.getItem("jd-me") && sessionStorage.getItem("jd-rc") && !(D.teachers || []).length)) return;
+  ["jd-me", "jd-rc", "jd-role"].forEach((k) => sessionStorage.removeItem(k));
+  D.role = "管理職"; // 選ぶまでは見るだけ
+  render();
+  rolePick();
+}
 function rememberFh() {
   lastFh = fh;
   try {
@@ -4755,8 +4788,10 @@ async function openLast() {
       toast("ファイルを開く許可がありませんでした");
       return;
     }
-    const text = await (await lastFh.getFile()).text();
-    D = JSON.parse(text);
+    const text = await (await lastFh.getFile()).text(),
+      d = checkLedger(JSON.parse(text), "real");
+    if (!leaveLocal()) return;
+    D = d;
     adopt(lastFh, text);
     fix();
     try {
@@ -4765,8 +4800,9 @@ async function openLast() {
     stat();
     render();
     toast("共有フォルダのファイルを開きました");
+    recheckMe();
   } catch (e) {
-    toast("開けませんでした。「データ」から開き直してください。");
+    toast("開けませんでした。「データ」から開き直してください。(" + e.message + ")");
   }
 }
 function fileBar() {
@@ -4981,8 +5017,10 @@ function dataDlg() {
             types: [{ description: "受験台帳データ", accept: { "application/json": [".json"] } }],
           });
           if (!(await leave())) return;
-          const text = await (await h.getFile()).text();
-          D = JSON.parse(text);
+          const text = await (await h.getFile()).text(),
+            d = checkLedger(JSON.parse(text), "real");
+          if (!leaveLocal()) return;
+          D = d;
           adopt(h, text);
           fix();
           rememberFh();
@@ -4993,6 +5031,7 @@ function dataDlg() {
           stat();
           render();
           toast("開きました");
+          recheckMe();
         } catch (e) {
           if (e.name !== "AbortError") toast("開けませんでした: " + e.message);
         }
@@ -5024,13 +5063,22 @@ function dataDlg() {
         const f = e.target.files[0];
         if (!f) return;
         try {
-          const d = JSON.parse(await f.text());
-          if (!d.students) throw Error("形式が違います");
+          const d = checkLedger(JSON.parse(await f.text()), MODE);
+          if (
+            !confirm(
+              `今の台帳(生徒${D.students.length}人・受験${D.apps.length}件)を、「${f.name}」の台帳(${d.year || "年度なし"}・生徒${d.students.length}人・受験${d.apps.length}件)に丸ごと入れ替えます。${fh ? "共有フォルダのファイルも入れ替わり、ほかの先生の画面にも出ます。" : ""}よろしいですか。`,
+            )
+          ) {
+            e.target.value = "";
+            return;
+          }
+          backup(true);
           D = d;
           fix();
           save("読み込みました");
           $("#dlg").close();
           render();
+          recheckMe();
         } catch (x) {
           toast("読み込めませんでした: " + x.message);
         }
@@ -5435,6 +5483,10 @@ function readTable(f) {
     return parseCSV(decodeText(buf));
   });
 }
+/* 生徒の氏名・ふりがな・番号の列を探すとき、ほかの人の氏名やほかの番号の列を選ばない */
+const NOT_NAME = /保護者|担任|教員|教師|先生|父|母|学校/,
+  NOT_BAN = /電話|受験|受検|学籍|生徒番号|郵便|連絡/;
+const notCol = (k, h) => (k === "name" || k === "kana" ? NOT_NAME.test(h) : k === "ban" ? NOT_BAN.test(h) : false);
 function mapUI(box, rows, FIELDS, go) {
   const all = FIELDS.flatMap((f) => f[2]);
   let hi = rows.findIndex((r) => r.filter((c) => all.some((k) => String(c).includes(k))).length >= 2);
@@ -5446,7 +5498,7 @@ function mapUI(box, rows, FIELDS, go) {
         if (i >= 0) return i;
       }
       for (const k of f[2]) {
-        const i = hd.findIndex((h) => h.includes(k));
+        const i = hd.findIndex((h) => h.includes(k) && !notCol(f[0], h));
         if (i >= 0) return i;
       }
       return -1;
@@ -5597,7 +5649,8 @@ function consDlg(a, after) {
     it = new Set(c.items || []),
     i = info(a),
     ed = canEdit(S(a.sid)),
-    dis = ed ? "" : "disabled";
+    dis = ed ? "" : "disabled",
+    was = JSON.stringify(a.cons || null);
   const items = [...new Set([...(D.cfg.consItems || CONS_DEF), ...it])],
     cb = 'style="min-height:0;width:24px;height:24px"';
   ask(
@@ -5622,6 +5675,10 @@ function consDlg(a, after) {
               };
               if (!n.need && (n.items.length || n.memo)) {
                 toast("配慮の内容を入れたときは「配慮を願い出る」にチェックしてください");
+                return false;
+              }
+              if (JSON.stringify(a.cons || null) !== was) {
+                toast("開いている間にほかの先生が配慮の記録を変えました。閉じて開き直してください");
                 return false;
               }
               const before = a.cons?.need ? `${a.cons.st}` : "なし";
@@ -7965,12 +8022,13 @@ function imp() {
     const hd = rows[hi].map((x) => x.trim()),
       saved = D.cfg.rosterMap || {};
     const guess = (f) => {
-      if (saved[f[0]] && hd.includes(saved[f[0]])) return hd.indexOf(saved[f[0]]);
+      if (saved[f[0]] && !notCol(f[0], saved[f[0]]) && hd.includes(saved[f[0]])) return hd.indexOf(saved[f[0]]);
       let k = hd.findIndex((h) => f[2].some((w) => h === w));
       if (k < 0 && f[0] !== "mei" && f[0] !== "sei")
         k = hd.findIndex(
           (h) =>
             f[2].some((w) => h.includes(w)) &&
+            !notCol(f[0], h) &&
             !(f[0] === "name" && /かな|カナ|ふり/.test(h)) &&
             !(f[0] === "ban" && /番号/.test(h) && /学籍|生徒番号|郵便/.test(h)),
         );
@@ -8075,7 +8133,21 @@ function imp() {
         return { t: ch.length ? "変更" : "同じ", x, s, ch };
       });
     const matched = new Set(plan.filter((p) => p.s).map((p) => p.s.id));
-    const gone = cur.filter((s) => !matched.has(s.id));
+    // 同じ組・番号で氏名だけ違う行。氏名の字の直しや改姓らしいときは、同じ生徒かどうかを聞く(別の生徒にすると受験や評定が離れるため)
+    const like = (a, b) => {
+      const x = [...nm(a)],
+        y = new Set(nm(b));
+      return x.filter((c) => y.has(c)).length * 2 >= Math.max(x.length, nm(b).length);
+    };
+    const ren = plan.filter((p) => {
+      const o = p.t === "新規" && cur.find((s) => !matched.has(s.id) && s.kumi === p.x.kumi && s.ban === p.x.ban);
+      if (!o || !((p.x.kana && nm(p.x.kana) === nm(o.kana || "")) || like(p.x.name, o.name))) return false;
+      p.old = o;
+      p.t = "氏名の確認";
+      return true;
+    });
+    const asked = new Set(ren.map((p) => p.old.id));
+    const gone = cur.filter((s) => !matched.has(s.id) && !asked.has(s.id));
     const goneChk = gone.length <= 5 && inc.length >= cur.length * 0.8;
     const dup = {};
     inc.forEach((x) => {
@@ -8089,6 +8161,11 @@ function imp() {
     $("#pv2").innerHTML =
       `${skip ? `<p class="note">学年が${D.cfg.gradeYear}年でない${skip}行は飛ばしました。</p>` : ""}<h2>確認</h2><div class="kpis"><div class="kpi"><div class="v">${n("新規")}</div><div class="l">新しく入る生徒</div></div><div class="kpi"><div class="v">${n("変更")}</div><div class="l">組・番号などが変わる生徒</div></div><div class="kpi"><div class="v">${n("同じ")}</div><div class="l">変わらない生徒</div></div><div class="kpi ${gone.length ? "hot" : ""}"><div class="v">${gone.length}</div><div class="l">名簿にない生徒(転出の候補)</div></div></div>
     ${errs.map((e) => `<div class="warnbox">${esc(e)}</div>`).join("")}
+    ${
+      ren.length
+        ? `<h2>氏名が変わっている生徒 <span class="num" style="color:var(--acc)">${ren.length}</span></h2><p class="note">同じ組・番号で、氏名だけが違います。「同じ生徒」にすると、受験や評定はそのままで氏名を直します。「別の生徒」にすると、前の生徒を転出にして、新しい生徒を入れます。</p><table class="stack"><thead><tr><th>組</th><th>番</th><th>今の氏名</th><th>取り込む氏名</th><th>どちらですか</th></tr></thead><tbody>${ren.map((p, i) => `<tr><td>${p.x.kumi}</td><td>${p.x.ban}</td><td>${esc(p.old.name)}</td><td>${esc(p.x.name)}</td><td><select class="ren" data-i="${i}" aria-label="${esc(p.x.name)}は同じ生徒か">${opt([["", "選んでください"], ["same", "同じ生徒(氏名を直す)"], ["other", "別の生徒"]], "")}</select></td></tr>`).join("")}</tbody></table>`
+        : ""
+    }
     ${errs.length ? "" : `<div class="bar"><span class="note">内容がよければ、ここから取り込めます(下の表は確かめ用)。</span><span class="sp"></span><button type="button" class="pri" id="apply0">この内容で取り込む</button></div>`}
     ${
       plan.filter((p) => p.t !== "同じ").length
@@ -8109,6 +8186,24 @@ function imp() {
     if (a0) a0.onclick = () => ap.click();
     if (ap)
       ap.onclick = () => {
+        const pick = [...document.querySelectorAll(".ren")];
+        const yet = pick.find((e) => !e.value);
+        if (yet) {
+          toast("氏名が変わっている生徒が、同じ生徒かどうかを選んでください");
+          yet.classList.add("bad");
+          yet.focus();
+          return;
+        }
+        ren.forEach((p, i) => {
+          if (pick[i].value === "same") {
+            logIt({ sid: p.old.id, what: `名簿の取り込みで氏名を直した 「${p.old.name}」→「${p.x.name}」` });
+            Object.keys(p.x).forEach((k) => p.x[k] && (p.old[k] = p.x[k]));
+            p.t = "氏名";
+          } else {
+            p.old.status = "転出";
+            p.t = "新規";
+          }
+        });
         plan.forEach((p) => {
           if (p.t === "新規") D.students.push({ id: uid(), ...p.x, status: "在籍", note: "" });
           else if (p.t === "変更") p.ch.forEach((k) => (p.s[k] = p.x[k]));
@@ -8118,7 +8213,7 @@ function imp() {
           if (s) s.status = "転出";
         });
         D.year = $("#yr").value.trim() || D.year;
-        save(`取り込みました(新規${n("新規")}人、変更${n("変更")}人)`);
+        save(`取り込みました(新規${n("新規")}人、変更${n("変更") + n("氏名")}人)`);
         go("students");
       };
   }
@@ -8154,7 +8249,7 @@ function makeReal(y, j, lp, lq) {
 function wipeAll() {
   ask(
     "生徒と受験をすべて消す",
-    "<p>生徒、受験、進路先をすべて消します。学校マスタと教員名簿は残ります。元に戻せません(先に「この年度を書き出す」で控えを取ってください)。</p>",
+    "<p>生徒と、その受験・進路先・評定・個別相談・進路希望・模試の結果・変更履歴をすべて消します。学校マスタと教員名簿は残ります。元に戻せません(先に「この年度を書き出す」で控えを取ってください)。</p>",
     [
       [
         "消す",
@@ -8162,6 +8257,11 @@ function wipeAll() {
           D.students = [];
           D.apps = [];
           D.dest = {};
+          // 生徒ごとの記録も残さない(名簿を入れ直しても結びつかず、ファイルの中に個人の記録だけが残るため)
+          ["grades", "wishes", "scores", "ketsu"].forEach((k) => (D[k] = {}));
+          D.soudan = [];
+          D.tests = [];
+          D.log = (D.log || []).filter((x) => !x.sid);
           logIt({ what: "生徒と受験をすべて消した" });
           save("消しました");
           render();
@@ -8548,8 +8648,12 @@ function student(id) {
   const ab = $("#add");
   if (ab) ab.onclick = () => appForm(s);
   const setD = (ev) => {
-    const cat = $("#dcat").value;
-    let aid = $("#daid").value;
+    // 触った欄だけを今の記録に重ねる(画面を開いたあとにほかの先生が変えた欄を、古い値で戻さない)
+    const d = dest(id),
+      at = ev.target.id,
+      date = at === "ddate" ? ev.target.value : d.date || "",
+      cat = at === "dcat" ? ev.target.value : d.cat;
+    let aid = at === "daid" ? ev.target.value : d.aid || "";
     if (cat !== "進学") aid = "";
     else if (!aid && passed.length === 1) aid = passed[0].id;
     else if (!aid && tanPass) aid = tanPass.id;
@@ -8568,8 +8672,8 @@ function student(id) {
     D.dest[id] = {
       cat,
       aid,
-      date: $("#ddate").value || (cat !== "未定" && !d.date ? today() : $("#ddate").value),
-      note: $("#dnote").value,
+      date: date || (cat !== "未定" && !d.date ? today() : ""),
+      note: at === "dnote" ? ev.target.value : d.note || "",
       chk: d.chk,
       upd: { by: roleLbl(), at: stamp() },
     };
@@ -8758,7 +8862,9 @@ function appForm(s, a, after) {
             ? opt([["", "選んでください"], ...hs.map((h) => [h.id, `${h.type}(試験 ${md(h.exam) || "未定"})`])], selSh)
             : '<option value="">日程が未登録です(学校マスタで追加)</option>';
         const ms = c ? methodsOf(c.id) : ["単願", "併願"];
-        $("#fco").innerHTML = opt(["", ...(c?.courses || [])], a.course);
+        // 今の学科が学校マスタになくても、学校を変えないかぎり選択肢に残す(ほかの項目を直しただけで学科が消えないように)
+        const own = a.course && c && c.id === cur?.scid && !(c.courses || []).includes(a.course) ? [a.course] : [];
+        $("#fco").innerHTML = opt(["", ...(c?.courses || []), ...own], a.course);
         $("#ml-form").innerHTML = ms.map((m) => `<option value="${esc(m)}">`).join("");
         $("#fmb").innerHTML =
           c && c.kubun === "私立"
@@ -9256,15 +9362,25 @@ function bindGrades(root, redraw) {
   root.querySelectorAll(".gin").forEach((e) => {
     // 入っている欄に移ったら中身を選んでおく(1文字までなので、選ばないと打っても書き換わらない)
     e.onfocus = () => e.select();
+    let done = e.value; // 保存ずみの値(次の欄へ移るときの change で二重に保存しない)
     e.onchange = () => {
+      if (e.value === done) {
+        e.style.outline = "";
+        return;
+      }
       const w = setGrade(e.dataset.g, e.value);
       e.style.outline = w ? "2px solid var(--acc)" : "";
       if (w) {
         toast(w);
         return;
       }
+      done = e.value;
       save("保存しました");
-      redraw && redrawLater(redraw, e);
+      if (!redraw) return;
+      // 続けて打っている間は描き直さず、手が止まってからまとめて描き直す
+      const h = location.hash;
+      clearTimeout(bindGrades.t);
+      bindGrades.t = setTimeout(() => location.hash === h && root.isConnected && keepView(redraw), 250);
     };
     e.onkeydown = (ev) => {
       if (ev.key === "Enter") {
@@ -9278,12 +9394,8 @@ function bindGrades(root, redraw) {
         const all = [...root.querySelectorAll(".gin:not([disabled])")];
         const nx = all[all.indexOf(e) + 1];
         e.dispatchEvent(new Event("change"));
-        if (nx)
-          setTimeout(() => {
-            const k = nx.dataset.g;
-            const el = [...root.querySelectorAll(".gin")].find((x) => x.dataset.g === k);
-            el && el.focus();
-          }, 0);
+        // すぐに次の欄へ移る。間を置くと、遅いパソコンで速く打ったときに次の数字が前の欄に入り、評定がずれる
+        nx?.focus();
       }
     };
   });
@@ -9505,8 +9617,8 @@ function gradesPage() {
         );
     const ci = {
         kumi: ix("組"),
-        ban: hd.findIndex((h) => /番/.test(h)),
-        name: hd.findIndex((h) => /氏名|名前/.test(h)),
+        ban: hd.findIndex((h) => /番/.test(h) && !NOT_BAN.test(h)),
+        name: hd.findIndex((h) => /氏名|名前/.test(h) && !NOT_NAME.test(h)),
       },
       sj = SUBJ.map(ix);
     const errs = [],
@@ -9516,6 +9628,9 @@ function gradesPage() {
         `<div class="warnbox">このファイルは「${esc(tr[1])} ${esc(tr[2])}」のひな形です。いまの取り込み先は ${esc(st.gy)}年 ${esc(st.gt)} です。画面の上で学年・学期を選び直してから取り込んでください。</div>`;
       return;
     }
+    if (ci.name < 0)
+      errs.push("「氏名」の列がありません。組・番号だけでは、前の年度の番号のままの表などで別の生徒に入るおそれがあるので、氏名の列を入れてください");
+    const seen = new Map(); // 生徒のid → 行番号
     if (sj.some((x) => x < 0)) errs.push("見つからない教科の列: " + SUBJ.filter((x, j) => sj[j] < 0).join("、"));
     rows.slice(hi + 1).forEach((r, k) => {
       const ln = hi + k + 2,
@@ -9527,7 +9642,11 @@ function gradesPage() {
         errs.push(`${ln}行目: ${kumi}組${ban}番の生徒が名簿にいません`);
         return;
       }
-      if (ci.name >= 0 && r[ci.name] && r[ci.name].replace(/\s/g, "") !== s.name.replace(/\s/g, ""))
+      if (seen.has(s.id)) errs.push(`${ln}行目: ${sName(s)}は${seen.get(s.id)}行目にもあります`);
+      seen.set(s.id, ln);
+      if (ci.name >= 0 && !String(r[ci.name] || "").trim())
+        errs.push(`${ln}行目: 氏名が空です(名簿の${kumi}組${ban}番は「${s.name}」)`);
+      else if (ci.name >= 0 && r[ci.name].replace(/\s/g, "") !== s.name.replace(/\s/g, ""))
         errs.push(`${ln}行目: 氏名「${r[ci.name]}」が名簿の「${s.name}」と違います`);
       const v = sj.map((j) => {
         const x = z2h(r[j] ?? "");
@@ -9552,6 +9671,7 @@ function gradesPage() {
           D.grades[s.id][st.gy] ??= {};
           D.grades[s.id][st.gy][st.gt] = v;
         });
+        logIt({ what: `評定を取り込んだ ${st.gy}年 ${st.gt} ${plan.length}人` });
         $("#dlg").close();
         save(`${plan.length}人の評定を取り込みました`);
         draw();
@@ -9610,12 +9730,42 @@ function testsPage() {
     ["dev3", "3教科の偏差値", ["3科偏差値", "3教科偏差値"], 0],
   ];
   const key = (n) => String(n || "").replace(/\s|\u3000/g, "");
-  const findS = (kumi, ban, name) => {
-    let s = null;
-    if (kumi != null && ban != null)
-      s = active().find((x) => x.kumi === kumi && x.ban === ban && (!name || key(x.name) === key(name)));
-    if (!s && name) s = active().find((x) => key(x.name) === key(name));
-    return s;
+  /* 結果の行 {kumi,ban,name} を名簿の生徒に結びつける。まず組・番号と氏名で、合わない行だけ、
+     同じ氏名が名簿に1人だけのときに氏名で。同じ生徒に2行目は入れない */
+  const matchRows = (list) => {
+    const act = active(),
+      used = new Set(),
+      hit = [],
+      miss = [],
+      rest = [];
+    const lbl = (r) => `${r.kumi != null || r.ban != null ? `${r.kumi ?? "?"}組${r.ban ?? "?"}番 ` : ""}${r.name || ""}`.trim() || "(組・番号・氏名なし)";
+    list.forEach((r) => {
+      const s = act.find((x) => x.kumi === r.kumi && x.ban === r.ban && (!r.name || key(x.name) === key(r.name)));
+      if (!s) rest.push(r);
+      else if (used.has(s.id)) miss.push(lbl(r) + "(2行目)");
+      else {
+        used.add(s.id);
+        hit.push({ s, r });
+      }
+    });
+    let byName = 0;
+    rest.forEach((r) => {
+      const c = r.name ? act.filter((x) => key(x.name) === key(r.name)) : [];
+      if (c.length === 1 && !used.has(c[0].id)) {
+        used.add(c[0].id);
+        hit.push({ s: c[0], r });
+        byName++;
+      } else miss.push(lbl(r) + (c.length > 1 ? "(同じ氏名が名簿に2人以上)" : c.length ? "(2行目)" : ""));
+    });
+    return { hit, miss, byName };
+  };
+  /* 取り込む前に、名簿の生徒とファイルの値が並んでいるかを目で確かめる表と注意 */
+  const matchView = ({ hit, byName }) => {
+    const off = hit.filter(({ r }) => r.t5 != null && r.sub?.length === 5 && r.sub.every((v) => v != null) && r.sub.reduce((a, b) => a + b, 0) !== r.t5),
+      noNm = hit.filter(({ r }) => !r.name).length,
+      c = (v) => esc(v ?? "");
+    return `${noNm ? `<div class="warnbox">氏名のない行が${noNm}行あり、組・番号だけで結びつけました。前の年度の番号のファイルだと別の生徒に入ります。下の表で確かめてください。</div>` : ""}${byName ? `<p class="note">組・番号が合わず、氏名で結びつけた生徒が${byName}人います。</p>` : ""}${off.length ? `<div class="warnbox">5教科の得点を足しても5教科合計にならない生徒が${off.length}人います(${off.slice(0, 5).map(({ s }) => esc(sName(s))).join("、")}${off.length > 5 ? " ほか" : ""})。列の対応がずれていないか確かめてください。</div>` : ""}
+      ${hit.length ? `<p class="note">はじめの5人(元のファイルと見比べてください)</p><div class="scroll"><table><thead><tr><th>名簿の生徒</th><th>ファイルの氏名</th><th class="n">5教科</th><th class="n">偏差値</th><th>国・数・英・理・社</th></tr></thead><tbody>${hit.slice(0, 5).map(({ s, r }) => `<tr><td>${esc(sName(s))}</td><td>${c(r.name)}</td><td class="n">${c(r.t5)}</td><td class="n">${c(r.dev)}</td><td>${(r.sub || []).map((v) => c(v ?? "—")).join("・")}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
   };
   $("#tf").onchange = async (e) => {
     const fs = [...e.target.files],
@@ -9633,27 +9783,23 @@ function testsPage() {
       if (fs.length > 1) throw Error("列を選んで取り込むときは、ファイルを1つだけ選んでください");
       const rows = await readTable(f);
       mapUI($("#tmap"), rows, F, (body, c, out) => {
-        const key = (n) => String(n || "").replace(/\s|\u3000/g, "");
-        const plan = [],
-          miss = [];
-        body.forEach((r) => {
-          const g = (k) => (c[k] >= 0 ? String(r[c[k]] ?? "").trim() : "");
-          let s = null;
-          const kumi = num(g("kumi")?.replace(/^.*?(\d+)組?$/, "$1")),
-            ban = num(g("ban"));
-          if (kumi != null && ban != null)
-            s = active().find(
-              (x) => x.kumi === kumi && x.ban === ban && (!g("name") || key(x.name) === key(g("name"))),
-            );
-          if (!s && g("name")) s = active().find((x) => key(x.name) === key(g("name")));
-          const t5 = num(g("t5"));
-          if (!s) {
-            miss.push(g("name") || `${g("kumi")}組${g("ban")}番`);
-            return;
-          }
-          plan.push({ sid: s.id, t5, sub: ["k", "s", "e", "r", "sh"].map((k) => num(g(k))), dev: num(g("dev")), dev3: num(g("dev3")) });
-        });
-        out.innerHTML = `<div class="kpis"><div class="kpi"><div class="v">${plan.length}</div><div class="l">照らし合わせできた生徒</div></div><div class="kpi ${miss.length ? "hot" : ""}"><div class="v">${miss.length}</div><div class="l">名簿にいない行</div></div></div>${miss.length ? `<p class="note">名簿にいない: ${esc(miss.slice(0, 20).join("、"))}${miss.length > 20 ? " ほか" : ""}</p>` : ""}<div class="bar"><span class="sp"></span><button type="button" class="pri" id="tgo" ${plan.length ? "" : "disabled"}>取り込む</button></div>`;
+        const M = matchRows(
+            body.map((r) => {
+              const g = (k) => (c[k] >= 0 ? String(r[c[k]] ?? "").trim() : "");
+              return {
+                kumi: num(g("kumi").replace(/^.*?(\d+)組?$/, "$1")),
+                ban: num(g("ban")),
+                name: g("name"),
+                t5: num(g("t5")),
+                sub: ["k", "s", "e", "r", "sh"].map((k) => num(g(k))),
+                dev: num(g("dev")),
+                dev3: num(g("dev3")),
+              };
+            }),
+          ),
+          miss = M.miss,
+          plan = M.hit.map(({ s, r }) => ({ sid: s.id, t5: r.t5, sub: r.sub, dev: r.dev, dev3: r.dev3 }));
+        out.innerHTML = `<div class="kpis"><div class="kpi"><div class="v">${plan.length}</div><div class="l">照らし合わせできた生徒</div></div><div class="kpi ${miss.length ? "hot" : ""}"><div class="v">${miss.length}</div><div class="l">名簿にいない行</div></div></div>${miss.length ? `<p class="note">名簿にいない: ${esc(miss.slice(0, 20).join("、"))}${miss.length > 20 ? " ほか" : ""}</p>` : ""}${matchView(M)}<div class="bar"><span class="sp"></span><button type="button" class="pri" id="tgo" ${plan.length ? "" : "disabled"}>取り込む</button></div>`;
         $("#tgo").onclick = () => {
           const name = $("#tn").value.trim() || f.name.replace(/\.\w+$/, ""),
             date = $("#tdt").value || today();
@@ -9677,34 +9823,19 @@ function testsPage() {
   };
   function chikuScoresUI(auto, other) {
     const P = auto.map(({ f, p }) => {
-      const plan = [],
-        miss = [],
-        used = new Set(),
-        act = active();
-      // まず組・番号(と氏名)で。合わない行だけ、同じ氏名が名簿に1人だけのときに氏名で
-      const rest = p.list.filter((r) => {
-        const s = act.find((x) => x.kumi === r.kumi && x.ban === r.ban && (!r.name || key(x.name) === key(r.name)));
-        if (!s) return true;
-        used.add(s.id);
-        if (r.t5 != null) plan.push({ sid: s.id, r });
-        return false;
-      });
-      rest.forEach((r) => {
-        const c = r.name ? act.filter((x) => key(x.name) === key(r.name)) : [];
-        if (c.length === 1 && !used.has(c[0].id)) {
-          used.add(c[0].id);
-          if (r.t5 != null) plan.push({ sid: c[0].id, r });
-        } else miss.push(r.name ? `${r.kumi}組${r.ban}番 ${r.name}` : `${r.kumi}組${r.ban}番`);
-      });
+      const M = matchRows(p.list),
+        miss = M.miss,
+        plan = M.hit.filter(({ r }) => r.t5 != null).map(({ s, r }) => ({ sid: s.id, r }));
       const old = (D.tests || []).find((t) => t.name === p.title);
-      return { f, p, plan, miss, old };
+      return { f, p, plan, miss, old, M };
     });
     $("#tmap").innerHTML = `<h3 style="margin:10px 0 4px">地区テストの得点一覧として読みました</h3><div class="scroll"><table><thead><tr><th>ファイル</th><th>テストの名前</th><th>実施日</th><th class="n">行</th><th class="n">照らし合わせできた</th><th class="n">名簿にいない</th></tr></thead><tbody>${P.map(
       (x, i) =>
         `<tr><td class="tag">${esc(x.f.name)}</td><td><input class="tsn" data-i="${i}" value="${esc(x.p.title)}" style="min-width:14em">${x.old ? ' <span class="chip due">入れ替え</span>' : ""}</td><td><input type="date" class="tsd" data-i="${i}" value="${esc(x.old?.date || "")}"></td><td class="n">${x.p.list.length}</td><td class="n">${x.plan.length}</td><td class="n">${x.miss.length ? `<span title="${esc(x.miss.slice(0, 30).join("、"))}">${x.miss.length}</span>` : 0}</td></tr>`,
-    ).join("")}</tbody></table></div>${P.some((x) => x.miss.length) ? `<p class="note">名簿にいない: ${esc(P.flatMap((x) => x.miss).slice(0, 20).join("、"))}${P.reduce((t, x) => t + x.miss.length, 0) > 20 ? " ほか" : ""}(組・番号と氏名で照らし合わせています)</p>` : ""}${other ? `<p class="note">ほかに、得点一覧の形ではないファイルが${other}つありました(取り込みません)。</p>` : ""}<p class="note">実施日は空でもかまいません(回の番号の順に並べます)。国・数・英・社・理の得点は、台帳の並び(国・数・英・理・社)に直して入れます。</p><div class="bar"><span class="sp"></span><button type="button" class="pri" id="tgo2" ${P.some((x) => x.plan.length) ? "" : "disabled"}>取り込む</button></div>`;
+    ).join("")}</tbody></table></div>${P.some((x) => x.miss.length) ? `<p class="note">名簿にいない: ${esc(P.flatMap((x) => x.miss).slice(0, 20).join("、"))}${P.reduce((t, x) => t + x.miss.length, 0) > 20 ? " ほか" : ""}(組・番号と氏名で照らし合わせています)</p>` : ""}${other ? `<p class="note">ほかに、得点一覧の形ではないファイルが${other}つありました(取り込みません)。</p>` : ""}${P.map((x) => `${P.length > 1 ? `<h3 style="margin:10px 0 4px">${esc(x.f.name)}</h3>` : ""}${matchView(x.M)}`).join("")}<p class="note">実施日は空でもかまいません(回の番号の順に並べます)。国・数・英・社・理の得点は、台帳の並び(国・数・英・理・社)に直して入れます。</p><div class="bar"><span class="sp"></span><button type="button" class="pri" id="tgo2" ${P.some((x) => x.plan.length) ? "" : "disabled"}>取り込む</button></div>`;
     $("#tgo2").onclick = () => {
       let n = 0;
+      const fresh = new Set(); // このまとまりで入れ替えたテスト。クラス別など同じ名前のファイルが続くときは足していく
       P.forEach((x, i) => {
         if (!x.plan.length) return;
         const name = $(`.tsn[data-i="${i}"]`).value.trim() || x.p.title,
@@ -9714,10 +9845,12 @@ function testsPage() {
           t = { id: uid(), name };
           D.tests.push(t);
         }
-        t.date = date;
+        t.date = date || (fresh.has(t.id) ? t.date : "") || "";
         if (x.p.no != null) t.no = x.p.no;
         D.scores ??= {};
-        const S2 = (D.scores[t.id] = {});
+        if (!fresh.has(t.id)) D.scores[t.id] = {};
+        fresh.add(t.id);
+        const S2 = D.scores[t.id];
         x.plan.forEach(({ sid, r }) => (S2[sid] = { t5: r.t5, sub: r.sub, dev: r.dev, t3: r.t3, dev3: r.dev3, subDev: r.subDev }));
         logIt({ what: `模試を取り込んだ ${name} ${x.plan.length}人` });
         n += x.plan.length;
@@ -9823,6 +9956,8 @@ function ledger() {
               $("#ls")
                 .querySelectorAll("option")
                 .forEach((o) => (o.hidden = !!q && !o.textContent.replace(/\s/g, "").includes(q)));
+              // 選んだ生徒がしぼりこみで見えなくなったら、選び直してもらう(見えない生徒に追加しない)
+              if ($("#ls").selectedOptions[0]?.hidden) $("#ls").selectedIndex = -1;
             };
             $("#lq").focus();
           },
@@ -10282,14 +10417,19 @@ function sendPage() {
       toast("受験を選んでください");
       return;
     }
-    L.forEach((id) => {
-      const a = D.apps.find((x) => x.id === id);
+    const E = L.map((id) => D.apps.find((x) => x.id === id)).filter((a) => a && canEdit(S(a.sid)));
+    if (!E.length) {
+      toast("選んだ生徒は、この立場では入力できません");
+      return;
+    }
+    E.forEach((a) => {
       a.send ??= {};
       a.send.sent = today();
       a.send.made ??= today();
+      logIt({ sid: a.sid, aid: a.id, what: `${appLbl(a)}: 調査書の発送日を「${today()}」にした` });
       touch(a);
     });
-    save(`${L.length}件の発送日を今日にしました`);
+    save(`${E.length}件の発送日を今日にしました${E.length < L.length ? `(入力できない${L.length - E.length}件は変えていません)` : ""}`);
     draw();
   };
   $("#env").onclick = () => {
@@ -10309,7 +10449,10 @@ function sendPage() {
 function envelope() {
   const m = $("#main"),
     cfg = D.cfg,
-    L = (st.envSel || []).map((id) => D.apps.find((a) => a.id === id)).filter(Boolean);
+    ids = activeIds(),
+    // 選んだあとに取り下げ・転出になった受験の封筒は出さない
+    L = (st.envSel || []).map((id) => D.apps.find((a) => a.id === id)).filter((a) => a && ids.has(a.sid) && needSend(a)),
+    may = active().some(canEdit);
   const SZ = { 長3: [120, 235], 長4: [90, 205] };
   m.innerHTML = `<div class="noprint"><div class="bar"><a href="#send">← 調査書の送付</a></div><h1>封筒の宛名印刷</h1><p class="sub">${L.length}枚。長形の封筒に縦書きで印刷します。プリンタの設定で用紙を封筒の大きさにし、「余白なし」か「実際のサイズ」で印刷してください。</p>
   <div class="box"><div class="grid2">
@@ -10354,14 +10497,17 @@ function envelope() {
     save();
     draw();
   };
+  if (!may) ["#e1", "#e2", "#e3", "#e4", "#e5", "#e6", "#e7", "#mk"].forEach((k) => ($(k).disabled = true));
   ["#e1", "#e2", "#e3", "#e4", "#e5", "#e6", "#e7"].forEach((k) => ($(k).onchange = setC));
   const mark = () => {
-    L.forEach((a) => {
+    const E = L.filter((a) => canEdit(S(a.sid)));
+    if (!E.length) return;
+    E.forEach((a) => {
       a.send ??= {};
       a.send.env = today();
       touch(a);
     });
-    save(`${L.length}枚を印刷済みにしました`);
+    save(`${E.length}枚を印刷済みにしました`);
   };
   $("#mk").onclick = mark;
   $("#pr").onclick = () => {
@@ -10474,6 +10620,21 @@ function issues() {
             .filter((x) => x !== a)
             .map((x) => S(x.sid).name)
             .join("、")})と同じ`,
+        ),
+      ),
+    );
+  const byBan = {};
+  act.forEach((s) => (byBan[s.kumi + "-" + s.ban] ??= []).push(s));
+  Object.values(byBan)
+    .filter((v) => v.length > 1)
+    .forEach((v) =>
+      v.forEach((s) =>
+        P(
+          "点検",
+          "組・番号の重複",
+          s.id,
+          null,
+          `同じ組・番号の生徒が${v.length}人いる(${v.map((x) => x.name).join("、")})。名簿を2回取り込んでいないか確かめる`,
         ),
       ),
     );
@@ -10651,6 +10812,8 @@ function confirmPage() {
         .map((k) => `${CKL[k]} ${v ? esc(v[k] || "(空欄)") + " → " : ""}<b>${esc(a[k] || "(空欄)")}</b>`)
         .join("<br>");
     };
+    // 画面に出した値。確認のときに今の値と違えば、見ていない値を確認済みにしない
+    draw.seen = new Map([...A.map((a) => [a.id, sigOf(a)]), ...Ds.map((s) => [s.id, dsig(dest(s.id))])]);
     $("#tb").innerHTML =
       `<h2>受験 <span class="num" style="color:var(--${A.length ? "acc" : "mut"})">${A.length}</span></h2>` +
       (A.length
@@ -10680,16 +10843,21 @@ function confirmPage() {
   if (ok) {
     $("#all").onclick = toggleAll;
     $("#ok").onclick = () => {
-      let n = 0;
+      let n = 0,
+        moved = 0;
       document.querySelectorAll(".ck:checked").forEach((c) => {
-        if (c.dataset.a) {
-          confirmApp(D.apps.find((x) => x.id === c.dataset.a));
-          n++;
-        } else {
-          confirmDest(c.dataset.d);
-          n++;
-        }
+        const a = c.dataset.a && D.apps.find((x) => x.id === c.dataset.a),
+          id = c.dataset.a || c.dataset.d;
+        if ((c.dataset.a ? a && sigOf(a) : dsig(dest(id))) !== draw.seen.get(id)) return moved++;
+        c.dataset.a ? confirmApp(a) : confirmDest(id);
+        n++;
       });
+      if (moved) {
+        if (n) save();
+        draw();
+        toast(`${n}件を確認済みにしました。見ている間にほかの先生が変えた${moved}件は残したので、新しい値を確かめてください`);
+        return;
+      }
       if (!n) {
         toast("確認するものを選んでください");
         return;
@@ -10832,7 +11000,7 @@ function yearPage() {
       ? `<div class="box"><h2 style="margin-top:0">1. この年度の記録を書き出す</h2><p>台帳のすべて(生徒・受験・評定・相談・履歴)を1つのファイルに書き出します。校内の決まりに従って保管してください。</p><div class="bar"><button type="button" id="y1">この年度を書き出す</button></div></div>
   <div class="box"><h2 style="margin-top:0">2. 自校の結果を追跡データに足す</h2><p>模試の点数がある生徒の受験結果(合格・不合格)を、合格可能性の目安に使う追跡データに足します。名前は入れず、年度・高校・学科・点数・合否・3年の評定合計だけを残します。${own ? `いま自校の分は ${own}件あります。` : ""}</p><div class="bar"><button type="button" id="y2">足す</button></div></div>
   <div class="box"><h2 style="margin-top:0">3. 新しい年度を始める</h2><p>生徒・受験・評定・相談・模試・変更履歴を消して、空の台帳にします。アプリの設定は残ります。先に1で書き出してください。</p><div class="bar"><button type="button" class="warn" id="y3">新しい年度を始める</button></div></div>
-  <div class="box"><h2 style="margin-top:0">名簿を入れ直したいとき</h2><p>年度の途中で生徒名簿を最初から入れ直したいときは、生徒と受験だけを消せます。学校マスタ・教員名簿・設定は残ります。</p><div class="bar"><button type="button" class="warn" id="y4">生徒と受験をすべて消す</button></div></div>`
+  <div class="box"><h2 style="margin-top:0">名簿を入れ直したいとき</h2><p>年度の途中で生徒名簿を最初から入れ直したいときは、生徒と、その受験・評定・相談・模試などの記録を消せます。学校マスタ・教員名簿・設定は残ります。</p><div class="bar"><button type="button" class="warn" id="y4">生徒と受験をすべて消す</button></div></div>`
       : '<p class="note">年度の切り替えは進路指導主事が行います。</p>'
   }`;
   if (!ok) return;
@@ -10914,6 +11082,7 @@ function yearPage() {
               seq: D.seq,
               cfg: D.cfg,
               track: keepT ? D.track || [] : [],
+              trackInfo: keepT ? D.trackInfo || {} : {},
               pubInfo: D.pubInfo,
             };
             fix();
@@ -12307,8 +12476,13 @@ function restoreApp(x) {
 }
 
 /* ---------- このアプリについて(更新履歴・ライセンス) ---------- */
-const APP_VER = "1.16";
+const APP_VER = "1.17";
 const CHANGES = [
+  [
+    "1.17",
+    "2026-12-22",
+    "生徒の取り違えと入力のずれが起きないか点検し、見つかった所を直した。評定を続けて速く打つと、遅いパソコンで数字が前の欄に入ってずれることがあった。模試の取り込みで、同姓同名の生徒の片方に別の人の点が入ることがあった(組・番号が合わず同じ氏名が2人以上いる行は入れず、取り込む前に先頭の5人と、合計が合わない生徒を見せる)。評定の取り込みは氏名の列を必須にし、同じ生徒が2行あれば止める。名簿の取り込みで、担任や保護者の氏名の列を生徒の氏名に選ばない。氏名の字だけが変わった生徒は、同じ生徒かどうかを聞く。受験の追加で、しぼりこみで見えなくなった生徒を選んだままにしない。担任や見るだけの立場で、ほかのクラスの発送日や封筒の印刷日が変わることがあった。確認待ちで、見ている間に変わった値を確認済みにしない。別の台帳を開いたときに使う人を選び直す。練習と本番のデータを取り違えて読み込めないようにした。「生徒と受験をすべて消す」で評定・相談・模試なども消す。",
+  ],
   [
     "1.16",
     "2026-12-22",
@@ -13232,7 +13406,7 @@ function modeLaunch() {
         }
       } else [h] = await showOpenFilePicker(pick);
       const text = await (await h.getFile()).text(),
-        d = JSON.parse(text);
+        d = checkLedger(JSON.parse(text), "real");
       adopt(h, text);
       rememberFh();
       done("real", d, "共有フォルダのファイルを開きました");
