@@ -1720,7 +1720,7 @@ dialog thead th,
   <span id="saveSt" style="font-size:13px;color:#bfe3ee"></span>
 </header>
 <div class="demo" id="fileBar" style="display:none;background:#fde3c4;color:#5a3300"></div>
-<div class="demo" id="demoBar" style="display:none"><span><b>練習モード</b>です。生徒は架空で、ここでの入力は本番の台帳と混ざりません。</span><button type="button" class="sm" id="realBar">本番モードへ</button></div>
+<div class="demo" id="demoBar" style="display:none"><span><b>練習モード</b>です。生徒も高校も架空で、ここでの入力は本番の台帳と混ざりません。</span><button type="button" class="sm" id="realBar">本番モードへ</button></div>
 </div>
 <div class="wrap">
   <nav class="side" id="nav"></nav>
@@ -4744,11 +4744,17 @@ const IDB = (mode, fn) =>
     r.onerror = () => rej(r.error);
   });
 let lastFh = null;
+/* 版1.17までの練習データ(実在の高校が入っている)か */
+const oldPrac = (d) =>
+  (!(d.demoV >= DEMO_V) && (!!d.demoV || /架空/.test(d.year || ""))) ||
+  (d.schools || []).some((c) => c.src === "埼玉県R9");
 /* 読んだJSONが、今のモードで開いてよい台帳か確かめる。だめなら理由を投げる */
 function checkLedger(d, mode) {
   if (!d || !Array.isArray(d.students) || !Array.isArray(d.apps)) throw Error("受験台帳のデータファイルではありません");
   if (mode === "real" && !d.real && d.demoV) throw Error("練習用(架空の生徒)のデータなので、本番では開けません");
   if (mode === "prac" && d.real) throw Error("本番の台帳(実際の生徒のデータ)なので、練習モードには入れられません");
+  if (mode === "prac" && oldPrac(d))
+    throw Error("前の版の練習データ(実在の高校が入っている)なので開けません。練習モードには新しい練習データが入っています");
   return d;
 }
 /* ファイルを開かずに本番で入力した分があるかの印(このパソコンの中だけ) */
@@ -4920,17 +4926,22 @@ async function writeOnce() {
     return false;
   }
 }
+let pracRenewed = false; // 古い練習データを入れ替えたことを、入ったあとに知らせる
 function load() {
   try {
     const t = localStorage.getItem(KEY);
     if (t) {
       D = JSON.parse(t);
       fix();
-      if (MODE === "prac" && !(D.demoV >= 21) && /架空/.test(D.year || "")) {
+      if (MODE === "prac" && oldPrac(D)) {
         const r = D.role;
         D = demo();
         D.role = r;
+        try {
+          localStorage.removeItem(BK); // 前の版の控えにも実在の高校が入っている
+        } catch (e) {}
         save();
+        pracRenewed = true;
       }
       return;
     }
@@ -6243,7 +6254,7 @@ function home() {
   const m = $("#main");
   m.innerHTML = `<h1>${md(t)}の進路事務</h1><p class="sub">${esc(D.year || "")} ${mine && !st.hall ? `<b>${mine}組</b>` : "3年"} ${act.length}人。数字を押すと、その一覧に移ります。${mine ? ` <button type="button" class="sm" id="hall">${st.hall ? mine + "組だけを見る" : "学年全体を見る"}</button>` : ""}</p>
   ${mine && !st.hall ? `<div class="box" style="margin-bottom:12px"><b>担任の主な仕事</b><ol style="margin:6px 0 0 1.2em;padding:0;line-height:1.9"><li>受験する学校を登録する: 左の「生徒一覧」→ 生徒の名前 →「受験を追加」</li><li>受験番号と合否を入れる: 「受験台帳」の表にそのまま入力(入れるとすぐ保存されます)。合格したら、生徒のページで手続きと進路先も入れる</li><li>私立の個別相談、進路希望の変化、保護者の緊急連絡先は、生徒のページの下のほうに入れる</li><li>赤い数字があれば押して、入れ忘れを直す(「入力漏れ」が0になれば大丈夫)</li></ol><p class="note" style="margin:6px 0 0">入れた内容は進路指導主事が確認します。間違えても「変更履歴」から元に戻せます。</p></div>` : ""}
-  ${!D.real && canMaster() ? `<div class="box" style="margin-bottom:12px"><b>いまは練習モードです。</b>架空の生徒で自由に試せます。ここでの入力は本番の台帳とは別に保存されます。実際に使うときは、入口に戻って「本番モード」を選んでください。 <button type="button" class="pri sm" id="hreal">本番モードへ</button></div>` : ""}
+  ${!D.real && canMaster() ? `<div class="box" style="margin-bottom:12px"><b>いまは練習モードです。</b>架空の生徒と高校で自由に試せます。ここでの入力は本番の台帳とは別に保存されます。実際に使うときは、入口に戻って「本番モード」を選んでください。 <button type="button" class="pri sm" id="hreal">本番モードへ</button></div>` : ""}
   ${setupOpen() ? setupBox() : ""}
   ${
     setupOpen() && !D.students.length
@@ -6630,7 +6641,7 @@ function master() {
     ask(
       "まとめて入れる・直す",
       `<p>どれか1つを選んでください。</p><div style="display:grid;gap:10px">
-    <button type="button" class="rp-b" data-mn="pubd"><b>入っている県の入試データを入れ直す</b><span>埼玉県の公立154校の比率・配点と、私立(埼玉県の全私立58校と、県境に近い地域の県外の私立204校から選ぶ)の日程を学校マスタに入れます。年度の初めや、消してしまったとき。</span></button>
+    <button type="button" class="rp-b" data-mn="pubd"><b>入っている県の入試データを入れ直す</b><span>${isPrac() ? "練習用の架空の公立の比率・配点と、架空の私立の日程を学校マスタに入れます。本番モードでは実在の高校が入ります。" : "埼玉県の公立154校の比率・配点と、私立(埼玉県の全私立58校と、県境に近い地域の県外の私立204校から選ぶ)の日程を学校マスタに入れます。年度の初めや、消してしまったとき。"}</span></button>
     <button type="button" class="rp-b" data-mn="bulk"><b>Excelで一括入力</b><span>私立用・公立用のひな形に書き込んで取り込みます。高校の日程が変わったとき、ほかの私立を足すとき。</span></button>
     <button type="button" class="rp-b" data-mn="pub"><b>公立の日程を全校にそろえて入れる</b><span>県の日程(出願・学力検査・面接・発表)を、公立の全校に一度に入れます。</span></button></div>`,
       [],
@@ -6937,7 +6948,13 @@ function schedForm(h, scid) {
 }
 
 /* 県の公立入試データ(学科ごとの選抜・配点・面接など) */
-const PUBSRC = { 埼玉県R9: { label: "埼玉県 令和9年度入試(県の選抜実施内容)", full: "sai9full", conv: "sai9conv" } };
+const PUBSRC = {
+  埼玉県R9: { label: "埼玉県 令和9年度入試(県の選抜実施内容)", full: "sai9full", conv: "sai9conv" },
+  練習用: { label: "練習用の架空の高校", demo: true },
+};
+/* 練習モードでは、内蔵の実在の高校の代わりに架空の高校(DEMO_PUB・DEMO_PRI)を使う */
+const isPrac = () => MODE === "prac";
+const pubSrc = () => (isPrac() ? "練習用" : "埼玉県R9");
 const csvObjs = (t) => {
   const r = parseCSV(t).filter((x) => x.some((v) => String(v).trim()));
   const h = (r.shift() || []).map((x) => String(x).trim());
@@ -6948,7 +6965,8 @@ function pubFull(src) {
   if (_pi[src]) return _pi[src];
   const b = PUBSRC[src];
   let rows = [];
-  if (b) {
+  if (b?.demo) rows = demoPub().full;
+  else if (b) {
     const el = document.getElementById(b.full);
     rows = el ? csvObjs(el.textContent) : [];
   } else rows = D.pubInfo?.[src] || [];
@@ -7039,6 +7057,10 @@ function importPub(d, src, full, conv, P) {
 }
 function builtinPub(d, src, P) {
   const b = PUBSRC[src];
+  if (b.demo) {
+    const x = demoPub();
+    return importPub(d, src, x.full, x.conv, P);
+  }
   return importPub(d, src, csvObjs($("#" + b.full).textContent), csvObjs($("#" + b.conv).textContent), P);
 }
 /* 選抜の内容(面接・特色検査・自己評価資料など) */
@@ -7055,7 +7077,7 @@ function pubInfoDlg(src, id) {
   const pt = ["学力検査", "調査書", "面接", "特色検査", "合計"];
   ask(
     `${x["学校名"]} ${x["課程"]} ${x["学科・コース"]}`,
-    `<p class="note">${esc(PUBSRC[src]?.label || src)}。正確な内容は、各高校の選抜実施内容(下のPDF)で確かめてください。</p>
+    `<p class="note">${esc(PUBSRC[src]?.label || src)}。${PUBSRC[src]?.demo ? "実在の高校の内容ではありません。" : "正確な内容は、各高校の選抜実施内容(下のPDF)で確かめてください。"}</p>
   <table><tbody>${row("選抜の種類")}<tr><th>選抜と割合</th><td>${esc(x["選抜A"])} ${esc(x["選抜Aの割合"])}${x["選抜B"] ? ` ・ ${esc(x["選抜B"])} ${esc(x["選抜Bの割合"])}` : ""}</td></tr>
   <tr><th>学年比率</th><td>${esc(x["学年比率A"])}${x["学年比率B"] && x["学年比率B"] !== x["学年比率A"] ? ` / ${esc(x["学年比率B"])}` : ""}</td></tr></tbody></table>
   <div class="scroll"><table style="margin:8px 0"><thead><tr><th>配点</th>${pt.map((k) => `<th class="n">${k}</th>`).join("")}</tr></thead><tbody>${[
@@ -7075,7 +7097,9 @@ function pubInfoDlg(src, id) {
 }
 /* 内蔵の私立データから、入れる学校を選んでから bulkPreview に渡す */
 function priPick(box) {
-  const rows = [...parseCSV($("#pri9").textContent), ...parseCSV($("#pri9out").textContent).slice(1)],
+  const rows = isPrac()
+      ? demoPri()
+      : [...parseCSV($("#pri9").textContent), ...parseCSV($("#pri9out").textContent).slice(1)],
     hd = rows[0].map((x) => String(x).trim()),
     ix = (k) => hd.indexOf(k);
   const sc = [];
@@ -7088,8 +7112,9 @@ function priPick(box) {
   });
   const has = new Set(D.schools.map((c) => c.name));
   const PF = ["東京都", "千葉県", "群馬県", "栃木県", "茨城県"];
-  const grp = (o) => PF.find((x) => o.a.startsWith(x)) || (o.k === "通信制" ? "埼玉県 通信制" : "埼玉県 全日制");
-  const G = ["埼玉県 全日制", "埼玉県 通信制", ...PF];
+  const KN = isPrac() ? "架空の高校" : "埼玉県";
+  const grp = (o) => PF.find((x) => o.a.startsWith(x)) || KN + (o.k === "通信制" ? " 通信制" : " 全日制");
+  const G = [KN + " 全日制", KN + " 通信制", ...(isPrac() ? [] : PF)];
   box.innerHTML = `<div class="box" style="margin-top:8px"><div class="bar" style="margin-top:0"><input id="ppq" placeholder="学校名・市町村でしぼりこむ" style="width:16em" aria-label="学校名・市町村でしぼりこむ"><button type="button" class="sm" id="ppa">見えている学校をすべて選ぶ</button><button type="button" class="sm" id="ppn">選ぶのをやめる</button><span class="sp"></span><span class="note" id="ppc"></span></div>
   <div id="ppl" style="max-height:300px;overflow:auto">${G.map((g) => `<h4 style="margin:8px 0 2px">${g}</h4>` + sc.filter((o) => grp(o) === g).map((o) => `<label class="ppi" data-q="${esc(o.n + " " + o.a)}" style="display:flex;gap:8px;align-items:center;min-height:32px"><input type="checkbox" value="${esc(o.n)}" style="min-height:0;width:24px;height:24px"> ${esc(o.n)} <span class="tag">${esc(o.a)}・${o.c}日程</span>${has.has(o.n) ? ' <span class="tag">入っています</span>' : ""}</label>`).join("")).join("")}</div>
   <div class="bar"><span class="sp"></span><button type="button" class="pri" id="ppg">選んだ学校を確かめる</button></div></div>`;
@@ -7125,11 +7150,11 @@ function pubImportDlg(after) {
   ask(
     "入試データを入れる",
     `<h3 style="margin:0 0 4px">私立</h3><p>私立高校の入試日程(入試区分・回・受験方法の候補・手続き締切など)を私立用テンプレートの形で入れます。中身を確かめてから取り込みます。</p>
-  <div class="bar"><button type="button" class="pri" id="pb3">私立 令和9年度入試(埼玉県58校・県外204校)から選ぶ</button></div><div id="bp"></div>
-  <p class="note">埼玉県の全日制47校・通信制11校と、県境に近い地域の県外の私立204校(東京都・千葉県・群馬県・栃木県・茨城県)が入っています。生徒が受ける学校だけ選んで入れれば十分です。学校の要項で確かめきれていない行は、備考に「学校に確認」「未確認」と書いてあります。ここにない私立は「Excelで一括入力」の私立用テンプレートで入れられます。</p>
+  <div class="bar"><button type="button" class="pri" id="pb3">${isPrac() ? `私立 練習用の架空の高校(${DEMO_PRI.length}校)から選ぶ` : "私立 令和9年度入試(埼玉県58校・県外204校)から選ぶ"}</button></div><div id="bp"></div>
+  <p class="note">${isPrac() ? "練習モードでは架空の高校だけが出ます。本番モードでは、埼玉県の全私立と近い地域の県外の私立から選べます。" : "埼玉県の全日制47校・通信制11校と、県境に近い地域の県外の私立204校(東京都・千葉県・群馬県・栃木県・茨城県)が入っています。生徒が受ける学校だけ選んで入れれば十分です。学校の要項で確かめきれていない行は、備考に「学校に確認」「未確認」と書いてあります。ここにない私立は「Excelで一括入力」の私立用テンプレートで入れられます。"}</p>
   <h3 style="margin:14px 0 4px">公立</h3><p>公立高校を学科ごとに学校マスタへ入れます。学科ごとの選抜(第1次・第2次)の学年比率と配点が入り、持ち点はこの配点で計算します。面接や特色検査、自己評価資料の設問も見られるようになります。</p>
   <p>同じ名前と課程の学校はあれば上書きします(入試日程は残します)。新しく入る学校の日程は「アプリの設定」の公立の初期値を使います。</p>
-  <div class="bar"><button type="button" class="pri" id="pb1">埼玉県 令和9年度入試(154校)を入れる</button></div>
+  <div class="bar"><button type="button" class="pri" id="pb1">${isPrac() ? `練習用の架空の高校(${DEMO_PUB.length}校)を入れる` : "埼玉県 令和9年度入試(154校)を入れる"}</button></div>
   <h3 style="margin:14px 0 4px">ほかの県・年度のデータ</h3><p class="note">「選抜実施内容の全項目」と「調査書換算」の2つのCSV(埼玉県の入試データと同じ列)を選びます。</p>
   <div class="bar"><input type="file" id="pbf" multiple accept=".csv,text/csv"><input id="pbn" placeholder="データの名前(例 令和10年度)" style="width:14em"><button type="button" id="pb2">ファイルから入れる</button></div><div id="pbw"></div>`,
     [],
@@ -7139,7 +7164,7 @@ function pubImportDlg(after) {
         $("#dlg").close();
         after && after();
       };
-      $("#pb1").onclick = () => done(builtinPub(D, "埼玉県R9", D.cfg.pub || {}));
+      $("#pb1").onclick = () => done(builtinPub(D, pubSrc(), D.cfg.pub || {}));
       $("#pb3").onclick = () => priPick($("#bp"));
       $("#pb2").onclick = async () => {
         const fs = [...$("#pbf").files];
@@ -8708,7 +8733,7 @@ function appForm(s, a, after) {
   ask(
     isNew ? `${s.name} の受験を追加` : `${s.name} の受験を編集`,
     `<div class="grid2">
-   <label>学校名でしぼりこむ<input id="fsq" data-nog="1" placeholder="例 越谷、栄"></label><span></span>
+   <label>学校名でしぼりこむ<input id="fsq" data-nog="1" placeholder="${isPrac() ? "例 風見原、ひかり" : "例 越谷、栄"}"></label><span></span>
    <label>学校<select id="fsc"><option value="">選んでください</option>${[
      ["公立(県立・市立)", (c) => c.kubun === "公立"],
      ["私立", (c) => c.kubun === "私立"],
@@ -9205,7 +9230,7 @@ function chgDlg(a, after) {
     `<p>今の志願先: <b>${esc(i.name)}</b> ${esc(a.course || "")} ${esc(i.type)}</p>
   ${inWin ? "" : `<div class="warnbox">今日は志願先変更の期間(${md(PUBX("chgFrom"))}〜${md(PUBX("chgTo"))})ではありません。記録の入れ直しなどのときだけ使ってください。</div>`}
   <p class="note">志願先変更は期間内に1回だけです(実施要項)。電子出願システムでの手続きとは別に、ここに記録します。今の受験は「取り下げ」になり、新しい受験が追加されます。</p>
-  <div class="grid2"><label>学校名でしぼりこむ<input id="cgq" data-nog="1" placeholder="例 越谷"></label><span></span><label>新しい志願先<select id="cg1">${opt([["", "選んでください"], ...pub.map((c) => [c.id, c.name])], "")}</select></label><label>学科・コース<select id="cg2"></select></label></div><div id="cgw"></div>`,
+  <div class="grid2"><label>学校名でしぼりこむ<input id="cgq" data-nog="1" placeholder="${isPrac() ? "例 風見原" : "例 越谷"}"></label><span></span><label>新しい志願先<select id="cg1">${opt([["", "選んでください"], ...pub.map((c) => [c.id, c.name])], "")}</select></label><label>学科・コース<select id="cg2"></select></label></div><div id="cgw"></div>`,
     [
       [
         "変更を記録",
@@ -12476,8 +12501,13 @@ function restoreApp(x) {
 }
 
 /* ---------- このアプリについて(更新履歴・ライセンス) ---------- */
-const APP_VER = "1.17";
+const APP_VER = "1.18";
 const CHANGES = [
+  [
+    "1.18",
+    "2026-12-22",
+    "練習モードに出る高校を、公立も私立もすべて架空の高校にした(公立24校、私立19校。名前に「(架空)」が付く)。これまでは公立と私立の多くが実在の高校だった。学校マスタで「入っている県の入試データを入れ直す」を選んだときも、練習モードでは架空の高校だけが出る。前の版の練習データがブラウザに残っているときは、練習モードを開いたときに新しい練習データに入れ替わる。本番モードの学校データと操作は変えていない。",
+  ],
   [
     "1.17",
     "2026-12-22",
@@ -12746,10 +12776,175 @@ function sampleCSV() {
       .join("\n")
   );
 }
+/* ---------- 練習用の架空の高校 ----------
+ * 練習モードでは実在の高校を出さない。公立・私立とも、ここで作るデータを県の入試データの代わりに使う。
+ * 校名は文部科学省の学校コード一覧(2026-05-20)にない名前を選び、「(架空)」を付けた。形は内蔵の入試データと同じ */
+const DEMO_PUB = [
+  // 校名、所在地、学科・コース、比率と配点の型(DEMO_SEL の番号)、課程(省くと全日制)
+  ["風見原", "架空市", ["普通科"], 0],
+  ["星見ヶ原", "架空市", ["普通科", "理数科"], 1],
+  ["月見坂", "架空市", ["普通科"], 2],
+  ["霧ヶ谷", "架空西市", ["普通科"], 3],
+  ["鈴鳴", "架空西市", ["商業科", "情報処理科"], 4],
+  ["花桐", "架空西市", ["普通科"], 5],
+  ["虹ヶ原", "架空東市", ["普通科", "外国語科"], 6],
+  ["木洩日", "架空東市", ["総合学科"], 0],
+  ["雲居坂", "架空東市", ["普通科"], 1],
+  ["朝凪", "架空南町", ["普通科"], 2],
+  ["夕映", "架空南町", ["普通科", "美術科"], 7],
+  ["水車橋", "架空北市", ["機械科", "電気科", "建築科"], 4],
+  ["千鳥原", "架空北市", ["普通科"], 3],
+  ["紅葉谷", "架空北市", ["普通科"], 0],
+  ["麦秋", "架空南町", ["生物生産科", "食品科学科"], 5],
+  ["若竹台", "架空市", ["普通科"], 6],
+  ["桐ヶ原", "架空西市", ["普通科"], 5],
+  ["柚木野", "架空東市", ["家政科", "保育科"], 0],
+  ["銀杏坂", "架空市", ["普通科"], 1],
+  ["花菖蒲", "架空北市", ["普通科"], 2],
+  ["清風台", "架空西市", ["普通科", "スポーツ科学科"], 7],
+  ["藤見台", "架空東市", ["普通科"], 3],
+  ["茜台", "架空市", ["普通科"], 0, "定時制"],
+  ["月桂台", "架空東市", ["総合学科"], 0, "定時制"],
+];
+const DEMO_SEL = [
+  // 種類、学年比率、第1次・第2次の[割合, 調査書, 面接, 特色検査]、学校選択問題
+  { kind: "共通", ratio: "1:1:2", s: [["80%", 300, 60, 0], ["20%", 400, 60, 0]] },
+  { kind: "共通", ratio: "1:1:3", s: [["70%", 200, 30, 0], ["30%", 200, 30, 0]], sentaku: true },
+  { kind: "共通", ratio: "1:1:1", s: [["80%", 400, 60, 0], ["20%", 300, 60, 0]] },
+  { kind: "共通", ratio: "1:1:3", s: [["60%", 300, 30, 0], ["40%", 200, 30, 0]] },
+  { kind: "特色", ratio: "1:1:2", s: [["70%", 180, 60, 0], ["30%", 180, 240, 0]] },
+  { kind: "共通", ratio: "1:1:2", s: [["70%", 300, 60, 0], ["30%", 400, 60, 0]] },
+  { kind: "特色", ratio: "2:3:5", s: [["80%", 450, 60, 0], ["20%", 450, 120, 0]], sentaku: true },
+  { kind: "特色", ratio: "1:1:3", s: [["70%", 300, 30, 200], ["30%", 300, 30, 400]] },
+];
+function demoPub() {
+  const full = [],
+    conv = [];
+  DEMO_PUB.forEach(([nm, area, courses, t, katei = "全日制"]) =>
+    courses.forEach((co) => {
+      const T = DEMO_SEL[t],
+        id = String(full.length + 1),
+        tok = T.kind === "特色",
+        // 特色検査は実技のある学科だけ
+        jitsugi = { 美術科: "実技(美術系)", スポーツ科学科: "実技(体育系)" }[co] || "",
+        rt = T.ratio.split(":"),
+        max = 45 * rt.reduce((a, b) => a + +b, 0),
+        x = {
+          ID: id,
+          学校名: nm,
+          正式名称: `埼玉県立${nm}高等学校(架空)`,
+          設置者: "県立",
+          課程: katei,
+          "学科・コース": co,
+          選抜の種類: T.kind,
+          "傾斜配点（選抜A）": "なし",
+          "傾斜配点（選抜B）": "なし",
+          学校選択問題: T.sentaku ? "あり（数学・英語）" : "なし",
+          面接形式: t % 2 ? "集団" : "個人",
+          自己評価資料の学校独自項目: tok ? "中学校で続けてきたことと、そこから学んだことを書いてください。" : "",
+          面接の評価の観点: tok ? "学ぶ意欲、協力する力" : "",
+          面接の評価規準: tok ? "入学後の目標を、自分の言葉で話すことができるか。" : "",
+          特色検査: jitsugi ? "実施する" : "なし",
+          特色検査の内容: jitsugi,
+          "第２志望": courses.length > 1 ? "全ての学科において、相互に第２志望を認める" : "なし",
+          その他: "なし",
+          目指す学校像: "練習用の架空の学校です。実在の高校の内容ではありません。",
+          "アドミッション・ポリシー": "",
+          資料PDF: "",
+        };
+      T.s.forEach(([share, cvt, men, tk], i) => {
+        const k = "AB"[i],
+          tkn = jitsugi ? tk : 0,
+          total = 500 + cvt + men + tkn;
+        x["選抜" + k] = `${T.kind}選抜（第${"１２"[i]}次選抜）`;
+        x[`選抜${k}の割合`] = share;
+        x["学年比率" + k] = T.ratio;
+        Object.assign(x, {
+          [k + "学力検査"]: "500",
+          [k + "調査書"]: String(cvt),
+          [k + "面接"]: String(men),
+          [k + "特色検査"]: String(tkn),
+          [k + "合計"]: String(total),
+        });
+        conv.push({
+          選抜ID: `${id}-${k}`,
+          学科ID: id,
+          選抜: `${T.kind}・第${i + 1}次`,
+          割合: share,
+          比率1年: rt[0],
+          比率2年: rt[1],
+          比率3年: rt[2],
+          基本点満点: String(max),
+          調査書配点: String(cvt),
+          学力検査配点: "500",
+          面接配点: String(men),
+          特色検査配点: String(tkn),
+          総合点満点: String(total),
+          所在地: area,
+        });
+      });
+      full.push(x);
+    }),
+  );
+  return { full, conv };
+}
+const DEMO_PRI = [
+  // 校名、所在地、学科・コース、単願の内申の目安(併願は+3、0は未登録)、最初から学校マスタに入れるか、課程(省くと全日制)
+  ["あおば台学園", "架空市", "普通科、特進コース", 25, 1],
+  ["みずほ野", "架空市", "普通科、特進コース", 22, 1],
+  ["ひかり学院", "架空市", "普通科、特進コース", 28, 1],
+  ["星影学園", "架空西市", "特進コース、進学コース", 33, 1],
+  ["白樺学院", "架空西市", "普通科", 24, 1],
+  ["こだま学園", "架空東市", "進学コース、総合コース", 21, 1],
+  ["風花学院", "架空東市", "普通科、音楽科", 27, 1],
+  ["陽だまり学園", "架空東市", "総合進学コース、保育コース", 20, 1],
+  ["すずらん学院", "架空南町", "普通科", 26, 1],
+  ["花水木学園", "架空南町", "特進コース、進学コース", 30, 1],
+  ["みなもと学院", "架空北市", "選抜コース、特進コース、進学コース", 35, 1],
+  ["かがやき野", "架空北市", "普通科", 0, 1],
+  ["しおさい学園", "架空南町", "普通科、情報コース", 23, 1],
+  ["やまびこ学園", "架空北市", "普通科", 0, 1],
+  ["木の実学院", "架空西市", "普通科", 22, 0],
+  ["青空野学園", "架空東市", "特進コース、総合コース", 29, 0],
+  ["北斗台学院", "架空北市", "選抜コース、進学コース", 34, 0],
+  ["銀の鈴学院", "架空市", "普通科", 0, 1, "通信制"],
+  ["つばめ野", "架空東市", "普通科", 0, 0, "通信制"],
+];
+/* 私立用テンプレートと同じ列の行(1行目は見出し)。first: 最初から入れる学校だけ */
+function demoPri(first) {
+  const H =
+    "学校名,課程,所在地,学科・コース,入試区分,回,受験方法の候補,単願扱いの方法,出願開始,出願締切,試験日,発表日,手続き締切,電子出願,調査書の出し方,郵便番号,送付先の住所,備考,内申の目安,目安の基準";
+  const out = [H.split(",")];
+  DEMO_PRI.forEach(([nm, area, co, moku, on, katei = "全日制"], i) => {
+    if (first && !on) return;
+    const row = (type, kai, way, from, to, ex, an, dead, mk) =>
+      out.push([
+        nm + "高等学校(架空)", katei, area, co, type, kai, way, way === "単願" ? "単願" : "",
+        from, to, ex, an, dead, "あり", "郵送", `000-${String(i + 1).padStart(4, "0")}`,
+        `埼玉県${area}${nm.replace(/(学園|学院)$/, "")}町${i + 1}-1`,
+        "練習用の架空の学校", mk || "", mk ? MOKU_B[0] : "",
+      ]);
+    const j = "2027-01-",
+      z = i % 2;
+    if (katei === "通信制") {
+      row("単願", "", "単願", "2026-12-15", "2027-01-15", j + 23, j + 28, "2027-02-05");
+      row("一般", "", "併願", "2027-01-20", "2027-02-20", "2027-02-28", "2027-03-02", "2027-03-12");
+      return;
+    }
+    row("単願", "", "単願", "2026-12-15", "2027-01-12", j + (22 + z), j + (24 + z), "2027-02-01", moku);
+    row("併願", "第1回", "併願", "2026-12-15", "2027-01-12", j + (23 + z), j + (25 + z), "2027-03-05", moku && moku + 3);
+    // 4校に1校は、まだ出願していない日程にする(出願の進み具合の練習用)
+    if (i % 4 === 1) row("併願", "第2回", "併願", "2027-01-15", "2027-01-28", j + 31, "2027-02-03", "2027-03-05", moku && moku + 3);
+    else row("併願", "第2回", "併願", "2026-12-15", "2027-01-12", j + (24 + z), j + (26 + z), "2027-03-05", moku && moku + 3);
+    if (i % 3 === 0) row("一般", "", "併願", "2027-01-15", "2027-01-29", "2027-02-05", "2027-02-08", "2027-03-05");
+  });
+  return out;
+}
+const DEMO_V = 22; // 練習データの版。上げると、前の版の練習データは開いたときに入れ替わる
 function demo() {
   const d = {
     v: 1,
-    demoV: 21,
+    demoV: DEMO_V,
     year: "令和8年度(架空)",
     today: "2027-01-26",
     role: "主事",
@@ -13002,15 +13197,14 @@ function demo() {
     if (a && a.upd.by.includes("担任")) return;
     x.chk = { sig: [x.cat, x.aid || ""].join("|"), by: "進路指導主事", at: "2027/1/20 16:30", txt: "進学" };
   });
-  // 公立は県のデータ(令和9年度)の学校に置きかえる(県内の学校から)
-  builtinPub(d, "埼玉県R9", PRESETS["埼玉県"].pub);
-  // 県内の全日制の公立から選ぶ(地域に寄せない)
-  const real = d.schools.filter((c) => c.src && c.katei === "全日制"),
+  // 公立は、学科ごとの選抜と配点まで入った練習用の架空の高校に置きかえる
+  builtinPub(d, "練習用", PRESETS["埼玉県"].pub);
+  const pubs = d.schools.filter((c) => c.src && c.katei === "全日制"),
     fake = new Set(pub.map((c) => c.id));
   d.apps.forEach((a) => {
     const h = d.scheds.find((x) => x.id === a.shid);
     if (!fake.has(h.scid)) return;
-    const c = real[Math.floor(r() * real.length)],
+    const c = pubs[Math.floor(r() * pubs.length)],
       co = pick(c.courses),
       ty = String(c.sel[co].kind).startsWith("特色") ? "特色選抜" : "共通選抜";
     a.shid = d.scheds.find((x) => x.scid === c.id && x.type === ty).id;
@@ -13018,7 +13212,7 @@ function demo() {
   });
   d.schools = d.schools.filter((c) => !fake.has(c.id));
   d.scheds = d.scheds.filter((h) => !fake.has(h.scid));
-  // 架空の私立・高専は入れない(私立は各校で学校マスタに入れる)。その受験は消し、受験がなくなった生徒には公立の受験を1件
+  // はじめに作った私立・高専も、下の DEMO_PRI に置きかえる。その受験は消し、受験がなくなった生徒には公立の受験を1件
   const fk2 = new Set([...pri, ko].map((c) => c.id)),
     gone = new Set(d.scheds.filter((h) => fk2.has(h.scid)).map((h) => h.id));
   const goneA = new Set(d.apps.filter((a) => gone.has(a.shid)).map((a) => a.id));
@@ -13030,7 +13224,7 @@ function demo() {
   d.scheds = d.scheds.filter((h) => !gone.has(h.id));
   d.students.forEach((s) => {
     if (d.apps.some((a) => a.sid === s.id)) return;
-    const c = real[Math.floor(r() * real.length)],
+    const c = pubs[Math.floor(r() * pubs.length)],
       co = pick(c.courses),
       ty = String(c.sel[co].kind).startsWith("特色") ? "特色選抜" : "共通選抜";
     const h = d.scheds.find((x) => x.scid === c.id && x.type === ty);
@@ -13052,29 +13246,26 @@ function demo() {
     a.chk = { sig: CK.map((k) => vals[k]).join("|"), by: "進路指導主事", at: "2027/1/20 16:30", vals };
     d.apps.push(a);
   });
-  // 私立は埼玉県の全私立(令和9年度)を入れ、埼玉県内の全日制の私立で一部の生徒に単願・併願の受験を付ける
-  importPri(d, parseCSV(document.getElementById("pri9").textContent));
-  const PREF_PRI = (c) => c.katei === "全日制";
-  // 練習用の架空の私立(名前に「(架空)」)。架空の内申の目安と先輩の合否は、この学校にだけ付ける
-  [
-    ["あおば台学園高等学校(架空)", "埼玉県架空市あおば台1-1", "000-0001"],
-    ["みずほ野高等学校(架空)", "埼玉県架空市みずほ野2-2", "000-0002"],
-    ["ひかり学院高等学校(架空)", "埼玉県架空市ひかり町3-3", "000-0003"],
-  ].forEach(([name, addr, zip], i) => {
-    const c = { id: id(), name, kubun: "私立", katei: "全日制", area: "架空市", zip, addr, courses: ["普通科", "特進コース"], methods: ["単願", "併願"], tanMethods: ["単願"], demo: true };
-    d.schools.push(c);
-    [
-      ["単願", 22, 24, "2027-02-01"],
-      ["併願 第1回", 23, 25, "2027-03-05"],
-      ["併願 第2回", 24, 26, "2027-03-05"],
-    ].forEach(([type, ex, an, dead]) =>
-      d.scheds.push({ id: id(), scid: c.id, type, applyFrom: "2026-12-15", applyTo: "2027-01-12", exam: "2027-01-" + (ex + (i % 2)), ann: "2027-01-" + (an + (i % 2)), dead, eapp: true, doc: "郵送" }),
-    );
+  // 私立は練習用の架空の高校を入れ、全日制の私立で一部の生徒に単願・併願の受験を付ける
+  importPri(d, demoPri(true));
+  d.scheds.forEach((h) => {
+    if (h.moku) h.mokuDemo = true;
   });
+  const sum3 = (sid) => {
+    const g = d.grades[sid]?.[3] || {},
+      v = g["2学期"] || g["1学期"];
+    return v ? v.reduce((t, x) => t + x, 0) : null;
+  };
+  // 内申の目安に届く学校を受ける(ごく一部は届かない例)
+  const fit = (s, hs) => {
+    const m = sum3(s.id),
+      ok = r() < 0.05 || m == null ? hs : hs.filter((h) => (h.moku || 27) <= m); // 目安が未登録の学校は27とみなす
+    return pick(ok.length ? ok : hs);
+  };
   const TD = "2027-01-26",
     priS = d.scheds.filter((h) => {
       const c = d.schools.find((c) => c.id === h.scid);
-      return c?.kubun === "私立" && (PREF_PRI(c) || c.demo) && h.exam;
+      return c?.kubun === "私立" && c.katei === "全日制" && h.exam;
     });
   const tanH = priS.filter((h) => /単願/.test(h.type) && h.exam < "2027-02-01"),
     heiH = priS.filter((h) => /併願/.test(h.type) && h.exam < "2027-02-01");
@@ -13115,7 +13306,7 @@ function demo() {
     d.students.forEach((s, i) => {
       const x = r();
       if (x < 0.15) {
-        const h = pick(tanH),
+        const h = fit(s, tanH),
           a = mk(s, h, "単願", i);
         if (a.result !== "不合格") d.apps = d.apps.filter((y) => !(y.sid === s.id && y !== a));
         if (a.result === "合格" && a.proc === "手続き済み")
@@ -13129,7 +13320,7 @@ function demo() {
         const n = r() < 0.7 ? 1 : 2,
           used = new Set();
         for (let j = 0; j < n; j++) {
-          const h = pick(heiH);
+          const h = fit(s, heiH);
           if (used.has(h.scid)) continue;
           used.add(h.scid);
           mk(s, h, "併願", i * 2 + j);
@@ -13161,19 +13352,6 @@ function demo() {
   });
   const sOf = (a) => d.scheds.find((x) => x.id === a.shid),
     cOf = (a) => d.schools.find((x) => x.id === sOf(a).scid);
-  const sum3 = (sid) => {
-    const g = d.grades[sid]?.[3] || {},
-      v = g["2学期"] || g["1学期"];
-    return v ? v.reduce((t, x) => t + x, 0) : null;
-  };
-  d.scheds.forEach((h) => {
-    const c = d.schools.find((x) => x.id === h.scid);
-    if (!c?.demo) return; // 実在の高校には架空の目安を付けない
-    const k = c.name.length * 7 + (c.name.charCodeAt(1) % 11);
-    h.moku = /単願/.test(h.type) ? 28 + (k % 9) : 31 + (k % 10);
-    h.mokuB = MOKU_B[0];
-    h.mokuDemo = true;
-  });
   d.soudan = [];
   d.apps.forEach((a) => {
     const c = cOf(a);
@@ -13239,9 +13417,7 @@ function demo() {
   });
   Object.entries(lv).forEach(([nm, arr]) => {
     const c = d.schools.find((x) => x.name === nm);
-    if (!c.demo) return; // 実在の高校には架空の先輩の合否を作らない
-    const
-      base = arr.reduce((t, x) => t + x, 0) / arr.length + (c.kubun === "私立" ? (r() - 0.5) * 120 : (r() - 0.3) * 40),
+    const base = arr.reduce((t, x) => t + x, 0) / arr.length + (c.kubun === "私立" ? (r() - 0.5) * 120 : (r() - 0.3) * 40),
       n = 20 + Math.floor(r() * 25);
     const lab = short(nm),
       yr = "令和7年度(架空)",
@@ -13371,6 +13547,8 @@ function enter(m, d) {
   stat();
   render();
   rolePick();
+  if (pracRenewed) toast("練習データを、架空の高校の新しいデータに入れ替えました");
+  pracRenewed = false;
 }
 function ledgerInfo(k) {
   try {
@@ -13419,7 +13597,7 @@ function modeLaunch() {
       pi = ledgerInfo(MODES.prac[0]);
     dl.innerHTML = `<div class="rp-in"><h2 id="mlT">どちらで使いますか</h2><p class="rp-s">本番と練習の台帳は別々に保存され、混ざることはありません。あとから画面の上の「入口へ」で切り替えられます。</p>
     <div class="ml-g"><button type="button" class="ml-b real" id="mlR"><b>本番モード</b><span>実際の生徒の台帳です。校務用の共有フォルダのファイルに保存し、先生方で同じ台帳を使います。</span><span class="ml-k">${ri ? "このパソコンの本番の台帳: " + esc(ri) : "このパソコンではまだ本番の台帳を開いていません"}</span></button>
-    <button type="button" class="ml-b prac" id="mlP"><b>練習モード</b><span>架空の生徒と実在の高校で、操作を自由に試せます。何を入力しても本番の台帳には影響しません。研修や操作の確認に。</span><span class="ml-k">${pi ? "前回の続き: " + esc(pi) : "架空のデータで始まります"}</span></button></div>
+    <button type="button" class="ml-b prac" id="mlP"><b>練習モード</b><span>架空の生徒と架空の高校で、操作を自由に試せます。何を入力しても本番の台帳には影響しません。研修や操作の確認に。</span><span class="ml-k">${pi ? "前回の続き: " + esc(pi) : "架空のデータで始まります"}</span></button></div>
     ${pi ? `<p class="ml-sub">練習の台帳を最初の状態に戻すとき: <button type="button" class="sm" id="mlPR">練習データを最初に戻す</button></p>` : ""}</div>`;
     dl.querySelector("#mlR").onclick = () => (ri ? done("real") : first());
     dl.querySelector("#mlP").onclick = () => done("prac");
