@@ -5,7 +5,7 @@
 
 ## 使い方
 
-- `index.html` を Edge か Chrome で開きます。インストールは要りません。
+- https://okarin-netizen.github.io/Juken-Daicho/ を Edge か Chrome で開きます。ダウンロードもインストールも要りません。
 - 最初の画面で「練習」を選ぶと、架空の生徒が入った状態で試せます。
 
 ## データの扱い
