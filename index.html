@@ -3695,6 +3695,7 @@ const md = (s) => {
 const diff = (a, b) => Math.round((pd(a) - pd(b)) / 864e5);
 
 /* ---------- 選択肢などの定数 ---------- */
+const APP_URL = "https://okarin-netizen.github.io/Juken-Daicho/"; // 公開ページ。画面の案内に出す
 let KEY = "juken-daicho-v1"; // 保存場所。本番と練習で別(下の MODES、setMode で切り替える)
 const MODES = {
   real: ["juken-daicho-v1", "juken-daicho-backup"],
@@ -4952,7 +4953,7 @@ function dataDlg() {
   ask(
     "データの保存先",
     `<p>今は <b>${fh ? esc(fh.name) + "(ファイル)" : "このブラウザ"}</b> に保存しています。</p>
-  <ol style="margin:4px 0 8px 1.2em;padding:0;line-height:1.8">${mgr ? "" : "<li><b>担任・管理職の先生</b>: 共有フォルダのアプリを Edge か Chrome で開き、「共有フォルダのファイルを開く」で「受験台帳.json」を選びます。次からは画面の上の「前回のファイルを開く」を押すだけです。新しいファイルは作れません(台帳が2つに分かれないように)。</li>"}<li ${mgr ? "" : "hidden"}><b>はじめて使うとき(進路指導主事か情報担当が1回だけ)</b>: 「新しいファイルに保存」を押し、校務用の共有フォルダに「受験台帳.json」を作ります。このアプリのファイル(HTML)も同じフォルダに置くと分かりやすいです。</li><li ${mgr ? "" : "hidden"}><b>2回目から・ほかの先生</b>: 共有フォルダのアプリを Edge か Chrome で開き、「共有フォルダのファイルを開く」で「受験台帳.json」を選びます。次からは画面の上の「前回のファイルを開く」を押すだけです。</li></ol><p class="note">保存のたびに今のファイルを読み直し、ほかの先生の入力はそのまま残して、自分が直した所だけを書き足します。同じ所を違う内容にしたときは、どちらを残すか聞きます。${fsa ? "" : MODE !== "real" ? "<br><b>練習モードでは共有フォルダのファイルは使いません。</b>本番の台帳は、画面の上の「入口へ」から本番モードを選んで開いてください。" : "<br><b>この画面ではファイルを直接開けません。</b>アプリのHTMLファイルをEdgeかChromeで開くと使えます。"}</p>
+  <ol style="margin:4px 0 8px 1.2em;padding:0;line-height:1.8">${mgr ? "" : "<li><b>担任・管理職の先生</b>: 「共有フォルダのファイルを開く」を押し、共有フォルダの「受験台帳.json」を選びます。次からは、このページを開いて画面の上の「前回のファイルを開く」を押すだけです。台帳が2つに分かれないように、新しいファイルは作れません。</li>"}<li ${mgr ? "" : "hidden"}><b>はじめて使うとき(進路指導主事か情報担当が1回だけ)</b>: 「新しいファイルに保存」を押し、校務用の共有フォルダに「受験台帳.json」を作ります。ほかの先生には、このページのURL(${APP_URL})と「受験台帳.json」の場所を伝えます。</li><li ${mgr ? "" : "hidden"}><b>2回目から・ほかの先生</b>: 「共有フォルダのファイルを開く」を押し、共有フォルダの「受験台帳.json」を選びます。次からは、このページを開いて画面の上の「前回のファイルを開く」を押すだけです。</li></ol><p class="note">保存のたびに今のファイルを読み直し、ほかの先生の入力はそのまま残して、自分が直した所だけを書き足します。同じ所を違う内容にしたときは、どちらを残すか聞きます。${fsa ? "" : MODE !== "real" ? "<br><b>練習モードでは共有フォルダのファイルは使いません。</b>本番の台帳は、画面の上の「入口へ」から本番モードを選んで開いてください。" : `<br><b>この画面では共有フォルダのファイルを開けません。</b>Edge か Chrome で ${APP_URL} を開いて使ってください。`}</p>
   <div class="bar"><button type="button" id="o1" ${fsa ? "" : "disabled"}>共有フォルダのファイルを開く</button><button type="button" id="o2" ${fsa ? "" : "disabled"} ${mgr ? "" : "hidden"}>新しいファイルに保存</button></div>
   <div class="bar"><button type="button" id="o3">今のデータを書き出す</button><label class="note" ${mgr ? "" : "hidden"}>データを読み込む <input type="file" id="o4" accept=".json,application/json"></label></div>`,
     [],
@@ -5043,7 +5044,7 @@ const csvCell = (v) => {
   return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 };
 async function saveLocal(file, blob) {
-  // ファイルで開いたとき: 保存先を選んで保存
+  // 公開ページで開いたとき: 保存先を選んで保存
   if ("showSaveFilePicker" in window) {
     try {
       const ext = file.slice(file.lastIndexOf("."));
@@ -5067,7 +5068,7 @@ async function saveLocal(file, blob) {
   a.click();
   a.remove();
 }
-/* ファイルとして保存する。Claudeの画面ではダウンロード機能、ファイルで開いたときは保存先を選ぶ。
+/* ファイルとして保存する。Claudeの画面ではダウンロード機能、公開ページで開いたときは保存先を選ぶ。
    この画面で保存できないときは false を返す(呼び出し側で代わりの案内を出す) */
 async function saveBlob(file, blob) {
   if (dl) {
@@ -5104,7 +5105,7 @@ async function out(name, rows) {
   }
   ask(
     "Excel用のデータ",
-    `<p class="note">この画面ではファイルを保存できないため、内容を表示します。コピーしてExcelに貼り付けられます。</p><textarea readonly id="cp">${esc(text.slice(1))}</textarea>`,
+    `<p class="note">この画面ではファイルを保存できないため、内容を表示します。コピーしてExcelに貼り付けられます。ファイルに保存するときは、Edge か Chrome で ${APP_URL} を開いて使ってください。</p><textarea readonly id="cp">${esc(text.slice(1))}</textarea>`,
     [
       [
         "コピー",
@@ -5122,7 +5123,7 @@ function doPrint() {
   try {
     window.print();
   } catch (e) {}
-  setTimeout(() => toast("印刷できない場合は、アプリをファイルで開いて印刷してください"), 300);
+  setTimeout(() => toast("印刷の画面が出ないときは、Edge か Chrome で開き直して印刷してください"), 300);
 }
 const printHd = (t) =>
   `<div class="print-hd"><span>取扱注意 ${esc(t)}</span><span>${esc(D.year || "")} 出力 ${stamp()}</span></div>`;
@@ -5303,7 +5304,7 @@ async function saveXlsx(file, rows, sheetName, help) {
     { name: "記入のしかた", rows: help || HELP, widths: [100] },
   ]);
   if (!(await saveBlob(file, blob)))
-    toast("この画面ではファイルを保存できません。アプリをファイルで開いて使ってください");
+    toast("この画面ではファイルを保存できません。Edge か Chrome で公開ページを開いて使ってください");
 }
 async function unzip(buf) {
   const u = new Uint8Array(buf),
@@ -6088,7 +6089,7 @@ const setupSteps = () => [
 const setupOpen = () => D.real && canMaster() && !setupSteps().every((x) => x[0]);
 function setupBox() {
   const S0 = setupSteps();
-  return `<div class="box" style="margin-bottom:12px"><b>はじめの準備</b>(上から順に。全部すむと、この枠は消えます)<ol style="margin:6px 0 0 1.2em;padding:0;line-height:1.9">${S0.map(([d, l, h, b, k]) => `<li>${d ? '<span class="chip ok" style="font-size:13px">済み</span> ' : ""}${l} ${h ? `<a href="${h}">${b}へ</a>` : `<button type="button" class="sm" data-setup="data">${b}</button>`}${k && !d ? ` <button type="button" class="sm" data-okk="${k}">確かめた</button>` : ""}</li>`).join("")}</ol><p class="note" style="margin:6px 0 0">ほかの先生には、共有フォルダのアプリを開いて、最初の画面で自分の名前を選ぶよう伝えてください。名前を選ぶのはパスワードではなく、入力の範囲を分けるためのしくみです。</p></div>`;
+  return `<div class="box" style="margin-bottom:12px"><b>はじめの準備</b>(上から順に。全部すむと、この枠は消えます)<ol style="margin:6px 0 0 1.2em;padding:0;line-height:1.9">${S0.map(([d, l, h, b, k]) => `<li>${d ? '<span class="chip ok" style="font-size:13px">済み</span> ' : ""}${l} ${h ? `<a href="${h}">${b}へ</a>` : `<button type="button" class="sm" data-setup="data">${b}</button>`}${k && !d ? ` <button type="button" class="sm" data-okk="${k}">確かめた</button>` : ""}</li>`).join("")}</ol><p class="note" style="margin:6px 0 0">ほかの先生には、このページのURL(${APP_URL})と「受験台帳.json」の場所を伝えてください。ページを開いて「本番モード」→「共有フォルダの台帳を開く」と進み、「受験台帳.json」と自分の名前を選びます。名前を選ぶのは入力できる範囲を分けるためで、パスワードの代わりにはなりません。</p></div>`;
 }
 function bindSetup(m) {
   m.querySelectorAll("[data-setup]").forEach((e) => (e.onclick = dataDlg));
@@ -6334,7 +6335,7 @@ function settingsPage() {
   ${
     ok
       ? `<div class="bar"><button type="button" id="pre">県の初期値を読み込む</button><span class="sp"></span><button type="button" class="pri" id="sv">設定を保存</button></div>
-  <div class="box"><h2 style="margin-top:0">ほかの学校に渡す</h2><p>設定と学校マスタ(高校の名前・日程・比率など)だけをファイルにします。生徒の名前や成績は入りません。受け取った学校は「読み込む」で取り込めます。</p>
+  <div class="box"><h2 style="margin-top:0">ほかの学校に渡す</h2><p>設定と学校マスタ(高校の名前・日程・比率など)だけをファイルにします。生徒の名前や成績は入りません。受け取った学校は、同じ公開ページのこの画面で「読み込む」から取り込めます。</p>
    <div class="bar"><button type="button" id="xo">設定と学校マスタを書き出す</button><label class="note">読み込む <input type="file" id="xi" accept=".json"></label></div></div>`
       : ""
   }<div id="sw"></div>`;
@@ -6439,7 +6440,7 @@ function settingsPage() {
     const text = JSON.stringify(pack, null, 1),
       file = `受験台帳_設定と学校マスタ_${ymd(new Date())}.json`,
       blob = new Blob([text], { type: "application/json" });
-    if (!(await saveBlob(file, blob))) toast("この画面ではファイルを保存できません");
+    if (!(await saveBlob(file, blob))) toast("この画面ではファイルを保存できません。Edge か Chrome で公開ページを開いて使ってください");
   };
   $("#xi").onchange = async (e) => {
     const f = e.target.files[0];
@@ -7194,7 +7195,7 @@ const HELP_PUB = [
     "日付の欄は学校の行のどれか1行に書けば、その学校のその入試区分に使います。空欄なら「アプリの設定」の公立の初期値か、今の値を残します。",
   ],
   [
-    "面接・自己評価資料の設問など、選抜実施内容の全文は「県の公立入試データを入れる」で取り込みます。このテンプレートは比率・配点・日程を直すためのものです。",
+    "面接・自己評価資料の設問など、選抜実施内容の全文は「入っている県の入試データを入れ直す」で取り込みます。このテンプレートは比率・配点・日程を直すためのものです。",
   ],
 ];
 function priRows() {
@@ -9451,7 +9452,7 @@ function gradesPage() {
                 { name: "記入のしかた", rows: gHelp, widths: [100] },
               ]),
               file = `評定_${all ? "全クラス" : st.gcls + "組"}_${st.gy}年${st.gt}.xlsx`;
-            if (!(await saveBlob(file, blob))) toast("この画面ではファイルを保存できません");
+            if (!(await saveBlob(file, blob))) toast("この画面ではファイルを保存できません。Edge か Chrome で公開ページを開いて使ってください");
           };
           $("#gt1").onclick = () => tpl(false);
           const g2 = $("#gt2");
@@ -10830,7 +10831,7 @@ function yearPage() {
     const text = JSON.stringify(D, null, 1),
       file = `受験台帳_${(D.year || "").replace(/[()（）\s]/g, "")}_${ymd(new Date())}.json`,
       blob = new Blob([text], { type: "application/json" });
-    if (!(await saveBlob(file, blob))) toast("この画面ではファイルを保存できません");
+    if (!(await saveBlob(file, blob))) toast("この画面ではファイルを保存できません。Edge か Chrome で公開ページを開いて使ってください");
   };
   $("#y2").onclick = () => {
     const yr = D.year || "";
@@ -10868,7 +10869,7 @@ function yearPage() {
    <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="nk1" checked style="min-height:0;width:24px;height:24px"> 学校マスタ(高校と日程)を残す</label>
    <label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" id="nk2" checked style="min-height:0;width:24px;height:24px"> 追跡データを残す</label>
    <label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" id="nk3" checked style="min-height:0;width:24px;height:24px"> 教員名簿を残す(担任のクラスは選び直す)</label>
-   <p class="note">学校マスタを残したときは、日程を新しい年度のものに直してください(公立は「入試データを入れる」か公立用テンプレート)。</p>`,
+   <p class="note">学校マスタを残したときは、日程を新しい年度のものに直してください(公立は「入っている県の入試データを入れ直す」か公立用テンプレート)。</p>`,
       [
         [
           "空にして始める",
@@ -12124,7 +12125,7 @@ function statsPage() {
         { name: "学校ごと", rows: t3.map((r) => r.map(String)), widths: [30, 8, 10, 8, 8] },
       ]),
       file = `進路集計_${ymd(new Date())}.xlsx`;
-    if (!(await saveBlob(file, blob))) toast("この画面ではファイルを保存できません");
+    if (!(await saveBlob(file, blob))) toast("この画面ではファイルを保存できません。Edge か Chrome で公開ページを開いて使ってください");
   };
 }
 
@@ -12297,8 +12298,13 @@ function restoreApp(x) {
 }
 
 /* ---------- このアプリについて(更新履歴・ライセンス) ---------- */
-const APP_VER = "1.14";
+const APP_VER = "1.15";
 const CHANGES = [
+  [
+    "1.15",
+    "2026-12-22",
+    "公開ページを Edge か Chrome で開いて使う前提に、画面の案内を書き直した(データの保存先、はじめの準備、保存や印刷ができないときの案内、このアプリについて)。アプリのファイルを共有フォルダに置く案内はやめた。共有フォルダに置くのは「受験台帳.json」だけ。操作とデータの形は変えていない。",
+  ],
   [
     "1.14",
     "2026-12-22",
@@ -12433,11 +12439,11 @@ function aboutPage() {
    <p>作成: <b>技術科 岡田</b></p>
    <p>© 2026 技術科 岡田</p>
    <p>利用条件: ${esc(D.cfg.license || "このアプリの利用・配布・改変は、作成者(技術科 岡田)に確認してください。")}</p>
-   <p class="note">このアプリは1つのHTMLファイルで動き、外部のライブラリやサーバーを使っていません(Excelの読み書きも自前の処理です)。生徒のデータは、このパソコンのブラウザと、開いたデータファイルの中だけにあります。</p></div>
+   <p class="note">このアプリは、公開ページ(${APP_URL})を Edge か Chrome で開いて使います。インストールは要りません。インターネットから読み込むのは、アプリの画面と文字の書体(Google Fonts)だけです。入力した生徒のデータは公開ページには送られず、このパソコンのブラウザと、自分で選んだファイルにだけ保存されます。</p></div>
   <div class="box"><h2 style="margin-top:0">使っているデータの出典</h2><ul style="margin:0 0 0 1.2em;padding:0;line-height:1.8">
    <li>埼玉県の公立高校の日程・選抜の内容: 埼玉県教育委員会「令和9年度埼玉県公立高等学校入学者選抜 実施要項」「選抜要領」「選抜実施内容」など</li>
    <li>私立高校の入試日程: 各校の令和9年度募集要項など(学校マスタの備考に出典)。変わることがあるので、各校の最新の要項で確かめてください。</li>
-   <li>試作版の生徒・模試・追跡データ・保護者の連絡先は、すべて架空です。</li></ul></div>
+   <li>練習モードの生徒・模試・追跡データ・保護者の連絡先は、すべて架空です。</li></ul></div>
   <h2>更新履歴</h2>
   <table><thead><tr><th>版</th><th>日付</th><th>内容</th></tr></thead><tbody>${CHANGES.map(([v, d, t]) => `<tr><td class="num" style="white-space:nowrap">${v}</td><td style="white-space:nowrap">${d.replace(/-/g, "/")}</td><td>${esc(t)}</td></tr>`).join("")}</tbody></table>`;
 }
@@ -13247,7 +13253,7 @@ function modeLaunch() {
     <div class="rp-g">${lastFh && fsa ? `<button type="button" class="rp-b" id="mlL"><b>前回のファイルを開く</b><span>「${esc(lastFh.name)}」</span></button>` : ""}
     <button type="button" class="rp-b" id="mlO" ${fsa ? "" : "disabled"}><b>共有フォルダの台帳を開く</b><span>進路指導主事が作った「受験台帳.json」を選びます。担任・管理職の先生はこちら。</span></button>
     <button type="button" class="rp-b" id="mlN"><b>はじめて準備する</b><span>進路指導主事か情報担当が1回だけ。空の本番の台帳を作ります。</span></button></div>
-    ${fsa ? "" : `<p class="note">この画面では共有フォルダのファイルを直接開けません。アプリのHTMLファイルを Edge か Chrome で開いてください。</p>`}
+    ${fsa ? "" : `<p class="note">この画面では共有フォルダのファイルを開けません。Edge か Chrome で ${APP_URL} を開いて使ってください。</p>`}
     <div class="bar"><button type="button" id="mlB">戻る</button></div></div>`;
     const l = dl.querySelector("#mlL");
     if (l) l.onclick = () => openFile(lastFh);
