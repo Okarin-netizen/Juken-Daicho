@@ -1547,6 +1547,107 @@ nav.side a.on {
   font-size: 14px;
   color: var(--mut);
 }
+/* ホームの年度の流れ: 時期を横に並べ、いまの時期だけ濃くする(版1.19) */
+.season {
+  margin: 10px 0 18px;
+}
+.flow {
+  list-style: none;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+.flow li {
+  flex: 1 1 0;
+  padding: 6px 8px 7px;
+  border-top: 3px solid var(--rule);
+  border-left: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13px;
+  color: var(--mut);
+  line-height: 1.35;
+}
+.flow li:first-child {
+  border-left: 0;
+}
+.flow li b {
+  font-size: 14px;
+  font-weight: 700;
+}
+.flow li em {
+  font-style: normal;
+}
+.flow li.now {
+  border-top-color: var(--ink);
+  background: var(--sea2);
+  color: var(--ink);
+}
+.flow li.now em {
+  font-weight: 700;
+}
+.flow li.past b {
+  font-weight: 400;
+}
+.todo h2 {
+  font-size: 16px;
+  margin: 12px 0 2px;
+  border: 0;
+  padding: 0;
+}
+.todo-i {
+  display: grid;
+  grid-template-columns: 11.5em minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.todo-i b {
+  grid-row: span 2;
+}
+.todo-i p {
+  margin: 0;
+  max-width: 62em;
+}
+.todo-l {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 5px !important;
+}
+.donebox {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.yend td:first-child {
+  width: 5.5em;
+  white-space: nowrap;
+}
+.yend td.n {
+  width: 6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 900px) {
+  .flow {
+    flex-wrap: wrap;
+  }
+  .flow li {
+    flex: 1 1 30%;
+  }
+  .todo-i {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media print {
+  .season {
+    display: none;
+  }
+}
 /* 見出しの上の小さい文字と、上の太い色帯をやめる */
 .rp-in {
   border-top: 0;
@@ -3891,6 +3992,21 @@ const stepsDone = (a) => stepN(a) === ES(a).length;
 const needSend = (a) =>
   a.apply !== "取り下げ" && info(a).c.kubun === "私立" && ["郵送", "持参"].includes(modeOf(a).doc);
 const sendOf = (a) => a.send || {};
+/* 「あとの事実が前の漏れを閉じる」: 試験の日が過ぎた・結果が入った受験は、出願・送付の残りをもう問わない。
+   ホームの数字・点検・各ページの「残り」は、どれも下の4つで数える(場所によって数が違わないように) */
+const isOpen = (a) => a.result === "未発表" && a.apply !== "取り下げ";
+const isLive = (a) => isOpen(a) && !(info(a).exam && info(a).exam < today()); // 試験の日がまだ過ぎていない
+const stepsOpen = (a) => !!modeOf(a).eapp && !stepsDone(a) && a.apply === "未出願" && isLive(a);
+const sendOpen = (a) => needSend(a) && !sendOf(a).sent && isLive(a);
+const arriveOpen = (a) => needSend(a) && !!sendOf(a).sent && !sendOf(a).arrive && isLive(a);
+const resultMeansApplied = (r) => !!r && r !== "未発表" && r !== "欠席・辞退";
+const procOpen = (a) => a.apply !== "取り下げ" && PASS.has(a.result) && !["手続き済み", "辞退"].includes(a.proc);
+/* 私立の出願の段階「調査書の発送」と、調査書の送付の「発送日」は同じ事実。どちらで入れても両方がそろう */
+const docStep = (a) => {
+  if (!needSend(a)) return null;
+  const e = ES(a).find(([, l]) => /調査書/.test(l));
+  return e ? e[0] : null;
+};
 const roleLbl = () => {
   const r = D.role || "主事",
     b = r === "主事" ? "進路指導主事" : r === "主任" ? "学年主任" : r === "管理職" ? "管理職" : r.slice(1) + "組担任",
@@ -4605,6 +4721,19 @@ function fixed(text) {
   }
   return d;
 }
+/* JSONの文字から台帳の代を読む(同じ文字なら読み直さない) */
+function lidOf(text) {
+  if (lidOf.t !== text) {
+    lidOf.t = text;
+    try {
+      const d = JSON.parse(text);
+      lidOf.v = d.lid ?? "y:" + (d.year || "");
+    } catch (e) {
+      lidOf.v = null;
+    }
+  }
+  return lidOf.v;
+}
 function markPending() {
   if (!fh) return;
   fsGen++;
@@ -4867,8 +4996,33 @@ async function writeOnce() {
       const gen = fsGen;
       let same = false;
       if (fbase !== null) {
-        const theirs = fixed(text);
-        if (text !== fbase) {
+        const theirs = fixed(text),
+          baseLid = lidOf(fbase);
+        if (text !== fbase && theirs.lid !== baseLid) {
+          // ほかの人が年度を切り替えた(または名簿を消して入れ直した)。前の台帳での入力は混ぜず、新しい台帳に入れ替える
+          document.activeElement?.blur?.(); // 打ちかけの欄は、入れ替える前に閉じる(入れ替えたあとに前の受験へ書こうとしないように)
+          into(D, { ...theirs, role: D.role, today: D.today });
+          fbase = text;
+          fsErr = "";
+          fsPick = {};
+          fsPend = 0;
+          clearTimeout(saveTimer);
+          try {
+            localStorage.removeItem(BK); // 前の台帳の控えは残さない
+          } catch (e) {}
+          keepLocal();
+          dirty = null;
+          if ($("#dlg").open) $("#dlg").close();
+          stat();
+          render();
+          ask(
+            "台帳が新しくなりました",
+            `<p>進路指導主事が、年度を切り替えたか、名簿を入れ直しました。この画面を新しい台帳(${esc(D.year || "")}、生徒${D.students.length}人)に入れ替えました。</p><p>入れ替えの直前にこの画面で入れた内容は、前の台帳のものなので保存していません。</p>`,
+            [],
+          );
+          return true;
+        }
+        if (text !== fbase && D.lid === baseLid) {
           const mine = JSON.parse(JSON.stringify(D)),
             C = { list: [], done: [] },
             m = mergeData(fixed(fbase), mine, theirs, C);
@@ -4997,6 +5151,22 @@ function fix() {
       }
     });
   }
+  /* 台帳の代(年度を切り替える・名簿を消して入れ直すたびに変わる)。古い画面の入力が新しい台帳に混ざらないようにする */
+  D.lid ??= "y:" + (D.year || "");
+  /* 同じ事実を2か所で食い違わせない: 結果があれば出願済み、調査書の発送の段階と発送日は同じ */
+  D.apps.forEach((a) => {
+    if (a.apply === "未出願" && resultMeansApplied(a.result)) a.apply = "出願済み";
+    const st0 = a.steps || {},
+      sd = a.send || {};
+    if (!sd.sent && !Object.keys(st0).length) return;
+    const k = docStep(a);
+    if (!k) return;
+    if (st0[k] && !sd.sent) a.send = { ...sd, sent: st0[k], made: sd.made || st0[k] };
+    else if (sd.sent && !st0[k]) {
+      a.steps = { ...st0, [k]: sd.sent };
+      if (a.apply === "未出願" && stepsDone(a)) a.apply = "出願済み";
+    }
+  });
   if (MODE) D.real = MODE === "real"; // 練習モードで読み込んだデータは練習扱い
   if (D.real) D.today = null;
   applyMe();
@@ -5125,6 +5295,7 @@ async function saveLocal(file, blob) {
       await w.close();
       toast("保存しました");
     } catch (e) {
+      saveLocal.ok = false; // やめた・失敗した(呼んだ側が「保存した」と記録しないように)
       if (e.name !== "AbortError") toast("保存できませんでした: " + e.message);
     }
     return;
@@ -5742,11 +5913,19 @@ const APP_LBL = {
   result: "結果", proc: "手続き", apply: "出願", note: "備考",
 }; // prettier-ignore
 /* 出願の段階を1つ変える。全部そろえば出願済み、そろっていたものが欠ければ未出願に戻す */
-function setStep(a, k, on) {
+function setStep(a, k, on, day, fromSend) {
   const was = stepsDone(a);
   a.steps ??= {};
-  if (on) a.steps[k] = today();
+  if (on) a.steps[k] = day || today();
   else delete a.steps[k];
+  if (!fromSend && k === docStep(a)) {
+    // 段階のチェックから入れたときは、調査書の送付の発送日にも同じ日を入れる(外したら発送日も消す)
+    a.send ??= {};
+    if (on) {
+      a.send.sent ||= a.steps[k];
+      a.send.made ??= a.send.sent;
+    } else delete a.send.sent;
+  }
   logIt({
     sid: a.sid,
     aid: a.id,
@@ -5756,6 +5935,17 @@ function setStep(a, k, on) {
   if (!was && now && a.apply === "未出願") setAppField(a, "apply", "出願済み");
   else if (was && !now && a.apply === "出願済み") setAppField(a, "apply", "未出願");
   touch(a);
+}
+/* 調査書の発送日を入れる(空なら消す)。出願の段階「調査書の発送」も同じにそろえる */
+function setSent(a, v) {
+  a.send ??= {};
+  if (v) {
+    a.send.sent = v;
+    a.send.made ??= v;
+  } else delete a.send.sent;
+  const k = docStep(a);
+  if (k && !!(a.steps || {})[k] !== !!v) setStep(a, k, !!v, v, true);
+  else if (k && v) a.steps[k] = v;
 }
 /* 出願済みにしたのに段階が残っているときは、まとめて済みにするか聞く */
 function offerSteps(a, after, back = viewKey()) {
@@ -5808,13 +5998,13 @@ function keepView(redraw) {
   if (el.matches("input:not([type]),input[type=text]")) el.select();
 }
 /* change の直後はまだ次の欄へ移っていないので、移ってから描き直す。日付は打っている途中で描き直さない */
-function redrawLater(redraw, el) {
+function redrawLater(redraw, el, h = location.hash) {
   if (el?.type === "date" && document.activeElement === el) {
-    if (!el.waiting) el.addEventListener("blur", () => redrawLater(redraw), { once: true });
+    // どのページの描き直しかを、入力した時点で覚える(日付の欄にカーソルを置いたままページを移ると、移った先に前のページの表が出た)
+    if (!el.waiting) el.addEventListener("blur", () => redrawLater(redraw, null, h), { once: true });
     el.waiting = true;
     return;
   }
-  const h = location.hash;
   setTimeout(() => location.hash === h && keepView(redraw), 0);
 }
 function setAppField(a, k, v) {
@@ -5832,6 +6022,18 @@ function setAppField(a, k, v) {
   } else if (k === "method") a.method = v.trim();
   else a[k] = v;
   if (k === "result" && PASS.has(a.result) && !a.proc) a.proc = "未手続き";
+  if (k === "result" && a.apply === "未出願" && resultMeansApplied(a.result)) {
+    // 結果が出ているなら出願はしている。出願の欄を入れ忘れていても、ここでそろえる
+    a.apply = "出願済み";
+    logIt({
+      sid: a.sid,
+      aid: a.id,
+      field: "apply",
+      from: "未出願",
+      to: "出願済み",
+      what: `${appLbl(a)}: 出願 「未出願」→「出願済み」(結果が入ったため)`,
+    });
+  }
   if (k === "result" && !PASS.has(a.result) && a.proc) {
     const op = a.proc;
     a.proc = "";
@@ -5875,6 +6077,7 @@ function setAppField(a, k, v) {
 }
 const DROP_MSG = "保存しました。進路先にしていた受験なので、進路先を「未定」に戻しました";
 const fieldSave = (a, k, v, el) => {
+  if (!a) return; // 台帳が入れ替わって、もうない受験
   const w = setAppField(a, k, v);
   if (el) el.style.outline = w ? "2px solid var(--acc)" : "";
   save(w || (setAppField.dropped ? DROP_MSG : "保存しました"));
@@ -6213,6 +6416,164 @@ new MutationObserver(() => {
   } catch (e) {}
 }).observe(document.getElementById("main") || document.body, { childList: true });
 
+/* ---------- 年度の流れ(いまの時期) ---------- */
+/* 入試の日程から、1年の仕事を時期に分ける。ホームで「いまどの時期で、何をするか」を示すのに使う。
+   私立の日付は、登録された受験のある日程から(まだ登録がなければ学校マスタの私立全体から)、公立は設定の日程から取る */
+const addDays = (s, n) => {
+  const d = pd(s);
+  d.setDate(d.getDate() + n);
+  return ymd(d);
+};
+function seasons(ids) {
+  const t = today(),
+    P = D.cfg.pub || {},
+    A = D.apps.filter((a) => ids.has(a.sid) && a.apply !== "取り下げ"),
+    isPri = (h) => (SC(h.scid) || {}).kubun === "私立";
+  const used = [...new Set(A.map((a) => a.shid))].map(SH).filter((h) => h && isPri(h)),
+    H = used.length ? used : D.scheds.filter((h) => isPri(h) && SC(h.scid).katei !== "通信制");
+  const vals = (k) =>
+      H.map((h) => h[k])
+        .filter(Boolean)
+        .sort(),
+    mn = (k) => vals(k)[0] || "",
+    mx = (k) => vals(k).pop() || "",
+    last = (...v) => v.filter(Boolean).sort().pop() || "";
+  const L = [];
+  const add = (key, name, from, to) => {
+    from ||= to;
+    to ||= from;
+    if (from) L.push({ key, name, from, to: to < from ? from : to });
+  };
+  add("priApply", "私立の出願", mn("applyFrom") || (mn("applyTo") ? addDays(mn("applyTo"), -14) : ""), mx("applyTo"));
+  add("priExam", "私立の試験と発表", mn("exam"), last(mx("ann"), mx("exam")));
+  if (D.schools.some((c) => c.kubun === "公立") || !D.schools.length) {
+    add("pubApply", "公立の出願", P.applyFrom, P.applyTo);
+    add("chg", "志願先変更", P.chgFrom, P.chgTo);
+    add("pubExam", "公立の検査", P.exam, last(P.intv, P.tok, P.tsui));
+    add("pubAnn", "公立の発表", P.ann, P.ann ? addDays(P.ann, 6) : "");
+  }
+  if (!L.length) return [];
+  L.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+  const end = L.map((x) => x.to)
+    .sort()
+    .pop();
+  L.unshift({ key: "prep", name: "準備と受験の登録", from: "", to: addDays(L[0].from, -1) });
+  L.push({ key: "close", name: "年度のしめくくり", from: addDays(end, 1), to: "" });
+  const allIn = A.length > 0 && !A.some(isOpen); // 結果がすべて入った
+  L.forEach((x) => {
+    x.st = x.to && x.to < t ? "past" : !x.from || x.from <= t ? "now" : "future";
+    if (x.key === "close" && x.st === "future" && allIn && P.ann && P.ann <= t) x.st = "now";
+  });
+  return L;
+}
+/* 時期ごとの「すること」。[文, [リンクの文字, 行き先, 押したときの準備]...] */
+function seasonGuide(key, mine) {
+  const r = D.role || "主事",
+    tan = r.startsWith("t"),
+    view = r === "管理職",
+    cls = mine ? String(mine) : "";
+  const led = (f) => () => {
+      st.lflt = f;
+      st.cls = cls;
+      st.lsc = "";
+      st.lq = "";
+    },
+    stu = (f) => () => {
+      st.flt = f;
+      st.cls = cls;
+      st.q = "";
+    };
+  const G = {
+    prep: [
+      "受験する学校を生徒ごとに登録し、評定を入れます。私立の個別相談も、あれば記録しておきます。",
+      ["生徒一覧", "#students", stu("")],
+      ["評定の入力", "#grades"],
+      ["私立の個別相談", "#soudan"],
+      ...(tan || view ? [] : [["模試の取り込み", "#tests"]]),
+    ],
+    priApply: [
+      "Web出願の進み具合をチェックし、調査書を作って発送します(封筒もここで印刷)。受験番号が決まったら受験台帳に入れます。",
+      ["出願の進み具合", "#apply"],
+      ["調査書の送付", "#send"],
+      ["受験台帳(受験番号が未入力)", "#ledger", led("nono")],
+    ],
+    priExam: [
+      "発表があったら、受験台帳に合否を入れます。合格した生徒は、手続き(済み・延納・辞退)と進路先も入れます。",
+      ["受験台帳(結果が未入力)", "#ledger", led("due")],
+      ["受験台帳(合格で手続きがまだ)", "#ledger", led("proc")],
+      ["日付別一覧", "#by-date"],
+    ],
+    pubApply: [
+      "電子出願の進み具合と、自己評価資料の提出をチェックします。",
+      ["出願の進み具合", "#apply"],
+    ],
+    chg: [
+      "志願先を変える生徒は、生徒のページの公立の受験で「志願先変更…」を押します。元の受験は取り下げになり、新しい受験ができます。",
+      ["生徒一覧", "#students", stu("")],
+    ],
+    pubExam: [
+      "検査の日の連絡先一覧を印刷できます。検査を欠席した生徒は「追検査・欠員補充」に入れます。",
+      ["試験当日の連絡先", "#contact"],
+      ...(tan || view ? [] : [["追検査・欠員補充", "#tsui"]]),
+    ],
+    pubAnn: [
+      "受験台帳に合否を入れ、合格した生徒の進路先を決めます。不合格だった生徒の欠員補充は「追検査・欠員補充」に記録します。",
+      ["受験台帳(結果が未入力)", "#ledger", led("due")],
+      ["生徒一覧(進路未定)", "#students", stu("undec")],
+      ...(tan || view ? [] : [["追検査・欠員補充", "#tsui"]]),
+    ],
+    close: tan
+      ? [
+          "自分のクラスの結果と進路先がすべて入っているか確かめます。下の数字がすべて0件になれば終わりです。",
+          ["受験台帳(結果が未発表)", "#ledger", led("open")],
+          ["生徒一覧(進路未定)", "#students", stu("undec")],
+        ]
+      : [
+          "残っている結果・進路先・確認待ちをなくし、集計を出して、この年度の記録を書き出します。",
+          ["年度のしめくくり", "#year"],
+          ["集計(教育委員会)", "#stats"],
+        ],
+  };
+  return G[key];
+}
+function seasonBox(ids, mine) {
+  const L = seasons(ids),
+    t = today();
+  seasonBox.acts = [];
+  if (!L.length)
+    return canMaster()
+      ? '<p class="note">学校マスタに入試の日程が入ると、ここに年度の流れ(いまの時期と、すること)が出ます。</p>'
+      : "";
+  const end = L[L.length - 1].from;
+  if (diff(t, end) > 150)
+    return `<p class="note">入試の日程が前の年度のままのようです(いちばん遅い日付が${md(addDays(end, -1))})。${canMaster() ? '<a href="#settings">アプリの設定</a>と<a href="#master">学校マスタ</a>の日程を今年度のものに直すと、' : "進路指導主事が日程を今年度のものに直すと、"}ここに年度の流れ(いまの時期と、すること)が出ます。</p>`;
+  const rng = (x) =>
+      x.key === "prep"
+        ? `〜${md(x.to).replace(/\(.\)/, "")}`
+        : x.key === "close"
+          ? `${md(x.from).replace(/\(.\)/, "")}〜`
+          : x.from === x.to
+            ? md(x.from).replace(/\(.\)/, "")
+            : `${md(x.from).replace(/\(.\)/, "")}〜${md(x.to).replace(/\(.\)/, "")}`,
+    now = L.filter((x) => x.st === "now"),
+    next = L.find((x) => x.st === "future");
+  const link = ([l, h, f]) => {
+    if (f) seasonBox.acts.push(f);
+    return `<a href="${h}"${f ? ` data-act="${seasonBox.acts.length - 1}"` : ""}>${esc(l)}</a>`;
+  };
+  return `<section class="season" aria-label="年度の流れ">
+  <ol class="flow">${L.map(
+    (x) =>
+      `<li class="${x.st}"${x.st === "now" ? ' aria-current="step"' : ""}><b>${esc(x.name)}</b><span>${rng(x)}</span><em>${x.st === "past" ? "過ぎた" : x.st === "now" ? "いま" : `あと${diff(x.from, t)}日`}</em></li>`,
+  ).join("")}</ol>
+  <div class="todo"><h2>この時期にすること</h2>${now
+    .map((x) => {
+      const [txt, ...ls] = seasonGuide(x.key, mine);
+      return `<div class="todo-i"><b>${esc(x.name)}</b><p>${esc(txt)}</p><p class="todo-l">${ls.map(link).join("")}</p></div>`;
+    })
+    .join("")}${next ? `<p class="note">次は「${esc(next.name)}」(${md(next.from)}から、あと${diff(next.from, t)}日)です。</p>` : ""}</div></section>`;
+}
+
 /* ==================== 第4部 各ページ(左メニューの順) ==================== */
 
 /* ---------- ホーム ---------- */
@@ -6239,7 +6600,7 @@ function home() {
   const undec = act.filter((s) => dest(s.id).cat === "未定");
   const appDue = A.filter((a) => {
     const i = info(a);
-    if (!modeOf(a).eapp || stepsDone(a) || !i.applyTo) return false;
+    if (!stepsOpen(a) || !i.applyTo) return false;
     const n = diff(i.applyTo, t);
     return n >= 0 && n <= 7;
   });
@@ -6248,23 +6609,37 @@ function home() {
     nMore = is.filter((x) => x.cat === "漏れ").length,
     nOdd = is.filter((x) => x.cat === "点検" || x.cat === "形式").length;
   const nChk = A.filter(needChk).length + act.filter((s) => destNeedChk(s.id)).length;
-  const noSent = A.filter((a) => needSend(a) && !sendOf(a).sent),
-    noArr = A.filter((a) => sendOf(a).sent && !sendOf(a).arrive);
+  const noSent = A.filter(sendOpen),
+    noArr = A.filter(arriveOpen);
+  const led = (f) => () => {
+    st.lflt = f;
+    st.cls = mine && !st.hall ? String(mine) : "";
+    st.lsc = "";
+    st.lq = "";
+  };
+  const showKpi = !(setupOpen() && !D.students.length),
+    SL = showKpi ? seasons(ids) : [],
+    closing = SL.some((x) => x.key === "close" && x.st === "now"),
+    left = A.filter(isOpen).length + undec.length + nMore + nOdd + nChk,
+    who = mine && !st.hall ? `${mine}組` : "3年";
+  kpi.acts = [];
   const none = act.filter((s) => !appsOf(s.id).length);
   const m = $("#main");
   m.innerHTML = `<h1>${md(t)}の進路事務</h1><p class="sub">${esc(D.year || "")} ${mine && !st.hall ? `<b>${mine}組</b>` : "3年"} ${act.length}人。数字を押すと、その一覧に移ります。${mine ? ` <button type="button" class="sm" id="hall">${st.hall ? mine + "組だけを見る" : "学年全体を見る"}</button>` : ""}</p>
-  ${mine && !st.hall ? `<div class="box" style="margin-bottom:12px"><b>担任の主な仕事</b><ol style="margin:6px 0 0 1.2em;padding:0;line-height:1.9"><li>受験する学校を登録する: 左の「生徒一覧」→ 生徒の名前 →「受験を追加」</li><li>受験番号と合否を入れる: 「受験台帳」の表にそのまま入力(入れるとすぐ保存されます)。合格したら、生徒のページで手続きと進路先も入れる</li><li>私立の個別相談、進路希望の変化、保護者の緊急連絡先は、生徒のページの下のほうに入れる</li><li>赤い数字があれば押して、入れ忘れを直す(「入力漏れ」が0になれば大丈夫)</li></ol><p class="note" style="margin:6px 0 0">入れた内容は進路指導主事が確認します。間違えても「変更履歴」から元に戻せます。</p></div>` : ""}
-  ${!D.real && canMaster() ? `<div class="box" style="margin-bottom:12px"><b>いまは練習モードです。</b>架空の生徒と高校で自由に試せます。ここでの入力は本番の台帳とは別に保存されます。実際に使うときは、入口に戻って「本番モード」を選んでください。 <button type="button" class="pri sm" id="hreal">本番モードへ</button></div>` : ""}
+  ${mine && !st.hall ? `<details class="howto" style="margin-bottom:12px"${A.length ? "" : " open"}><summary>担任の仕事のあらまし</summary><ol style="margin:6px 0 0 1.2em;padding:0;line-height:1.9"><li>受験する学校を登録する: 左の「生徒一覧」→ 生徒の名前 →「受験を追加」</li><li>受験番号と合否を入れる: 「受験台帳」の表にそのまま入力(入れるとすぐ保存されます)。合格したら、生徒のページで手続きと進路先も入れる</li><li>私立の個別相談、進路希望の変化、保護者の緊急連絡先は、生徒のページの下のほうに入れる</li><li>赤い数字があれば押して、入れ忘れを直す(「入力漏れ」が0になれば大丈夫)</li></ol><p class="note" style="margin:6px 0 0">入れた内容は進路指導主事が確認します。間違えても「変更履歴」から元に戻せます。</p></details>` : ""}
   ${setupOpen() ? setupBox() : ""}
   ${
-    setupOpen() && !D.students.length
-      ? '<p class="note">準備がすむと、ここに今日の試験・未入力の結果・締切などが出ます。</p>'
-      : `<div class="kpis home">
+    !showKpi
+      ? '<p class="note">準備がすむと、ここに年度の流れ(いまの時期と、すること)と、今日の試験・未入力の結果・締切などが出ます。</p>'
+      : `${seasonBox(ids, mine && !st.hall ? mine : null)}
+  ${closing && !left ? `<div class="box donebox"><span class="hanko" aria-hidden="true">済</span><div><b>${who}の台帳はそろいました。</b>結果・進路先・確認がすべて入っています。${canMaster() ? ' 集計を出し、<a href="#year">年度のしめくくり</a>でこの年度の記録を書き出して保管してください。' : ""}</div></div>` : ""}
+  <div class="kpis home">
    ${kpi("今日の試験・面接", todayEx.length, "#by-date", "", () => {
      st.dkind = "exam";
+     st.dpast = false;
    })}
-   ${kpi("結果の未入力", due.length, "#students", due.length ? "hot" : "", "due")}
-   ${kpi("手続き締切が5日以内", pdue.length, "#students", pdue.length ? "hot" : "", "proc")}
+   ${kpi("結果の未入力", due.length, "#ledger", due.length ? "hot" : "", led("due"))}
+   ${kpi("手続き締切が5日以内", pdue.length, "#ledger", pdue.length ? "hot" : "", led("procdue"))}
    ${kpi("進路未定", undec.length, "#students", "", "undec")}
    ${kpi("受験の登録がない生徒", nNone, "#students", "", "none")}
    ${kpi("入力漏れ", nMore, "#check", nMore ? "hot" : "")}
@@ -6312,15 +6687,19 @@ function home() {
       };
   }
   bindSetup(m);
-  {
-    const hr = $("#hreal");
-    if (hr) hr.onclick = toLauncher;
-  }
+  // 押した先で、その仕事の分だけが出るように、しぼりこみを先に入れる
+  const run = (acts) => (e) => {
+    acts[+e.currentTarget.dataset.act]?.();
+    keepSt();
+  };
+  m.querySelectorAll(".kpi[data-act]").forEach((e) => (e.onclick = run(kpi.acts)));
+  m.querySelectorAll(".season [data-act]").forEach((e) => (e.onclick = run(seasonBox.acts)));
   m.querySelectorAll("[data-sid]").forEach((e) => (e.onclick = () => go("student-" + e.dataset.sid)));
 }
 function kpi(l, v, href, cls, flt) {
   if (v === 0 || v === "0") cls = (cls || "") + " z"; // 0件は薄く小さく(版1.8)
-  return `<a class="kpi ${cls}" href="${href}"${typeof flt === "string" ? ` data-flt="${flt}"` : ""}><div class="v">${v}</div><div class="l">${l}</div></a>`;
+  if (typeof flt === "function") (kpi.acts ??= []).push(flt);
+  return `<a class="kpi ${cls}" href="${href}"${typeof flt === "string" ? ` data-flt="${flt}"` : typeof flt === "function" ? ` data-act="${kpi.acts.length - 1}"` : ""}><div class="v">${v}</div><div class="l">${l}</div></a>`;
 }
 function list(title, arr, sub, hot) {
   if (!arr.length) return ""; // 空の欄は出さない(件数は上の一覧にある)
@@ -8287,6 +8666,8 @@ function wipeAll() {
           D.soudan = [];
           D.tests = [];
           D.log = (D.log || []).filter((x) => !x.sid);
+          D.lid = "y:" + (D.year || "") + rid(); // 消す前の画面からの保存で、消した生徒が戻らないように
+          delete D.yearEnd;
           logIt({ what: "生徒と受験をすべて消した" });
           save("消しました");
           render();
@@ -9949,6 +10330,9 @@ function ledger() {
       ["", "すべての受験"],
       ["nono", "受験番号が未入力"],
       ["due", "結果が未入力(発表日を過ぎた)"],
+      ["open", "結果が未発表(これから発表のものも)"],
+      ["proc", "合格で手続きがまだ"],
+      ["procdue", "手続き締切が5日以内"],
       ["ann", "今日までに発表があったもの"],
     ],
     st.lflt || "",
@@ -9995,7 +10379,13 @@ function ledger() {
       ? !a.no && a.apply !== "取り下げ"
       : st.lflt === "due"
         ? isDue(a)
-        : info(a).ann && info(a).ann <= today());
+        : st.lflt === "open"
+          ? isOpen(a)
+          : st.lflt === "proc"
+            ? procOpen(a)
+            : st.lflt === "procdue"
+              ? procDue(a)
+              : info(a).ann && info(a).ann <= today());
   const draw = () => {
     const q = (st.lq || "").replace(/\s/g, ""),
       named = (s) => !q || [s.name, s.kana].some((v) => (v || "").replace(/\s/g, "").includes(q));
@@ -10038,6 +10428,7 @@ function ledger() {
         (e) =>
           (e.onchange = () => {
             const a = D.apps.find((x) => x.id === e.dataset.a);
+            if (!a) return;
             fieldSave(a, e.dataset.k, e.value, e);
             if (e.dataset.k === "exam") {
               const i = info(a);
@@ -10162,7 +10553,7 @@ function applyPage() {
   const m = $("#main"),
     ids = activeIds(),
     t = today();
-  m.innerHTML = `${printHd("出願の進み具合")}<h1>出願の進み具合</h1><p class="sub">電子出願(Web出願)の段階を、学校・入試区分ごとに生徒ごとにチェックします。公立は自己評価資料の提出もここでチェックします。全部そろうと出願状況が「出願済み」になり、そろっていた段階のチェックを外すと「未出願」に戻ります。公立と私立で段階が違います。段階の名前と数は「アプリの設定」で変えられます。</p>
+  m.innerHTML = `${printHd("出願の進み具合")}<h1>出願の進み具合</h1><p class="sub">電子出願(Web出願)の段階を、学校・入試区分ごとに生徒ごとにチェックします。公立は自己評価資料の提出もここでチェックします。全部そろうと出願状況が「出願済み」になり、そろっていた段階のチェックを外すと「未出願」に戻ります。公立と私立で段階が違います。私立の「調査書の発送」は「調査書の送付」の発送日と同じ記録で、どちらで入れても両方に入ります。「終わっていないものだけ」には、試験の日が過ぎた受験は出ません。段階の名前と数は「アプリの設定」で変えられます。</p>
   <div class="bar"><select id="fc" aria-label="クラス"><option value="">全クラス</option>${opt(
     classes().map((k) => [k, k + "組"]),
     st.acls,
@@ -10191,18 +10582,18 @@ function applyPage() {
           g.as.length &&
           (g.h.eapp ?? true) &&
           (!st.asc || g.c.id === st.asc) &&
-          (st.ainc === false || g.as.some((a) => !stepsDone(a) || stay.has(a.id))),
+          (st.ainc === false || g.as.some((a) => stepsOpen(a) || stay.has(a.id))),
       )
       .sort((x, y) => (x.h.applyTo || "9").localeCompare(y.h.applyTo || "9") || x.c.name.localeCompare(y.c.name, "ja"));
     $("#tb").innerHTML =
       grp
         .map((g) => {
           const rows = g.as
-            .filter((a) => st.ainc === false || !stepsDone(a) || stay.has(a.id))
+            .filter((a) => st.ainc === false || stepsOpen(a) || stay.has(a.id))
             .sort((x, y) => sortS(S(x.sid), S(y.sid)));
           if (st.ainc !== false) rows.forEach((a) => stay.add(a.id));
           const left = g.h.applyTo ? diff(g.h.applyTo, t) : null,
-            inc = g.as.filter((a) => !stepsDone(a)).length;
+            inc = g.as.filter(stepsOpen).length;
           return `<div class="box"><div style="display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline"><b style="font-size:17px">${esc(g.c.name)}</b><span class="tag">${esc(g.h.type)} ・ 調査書 ${esc(g.h.doc || (g.c.kubun === "公立" ? D.cfg.pubDoc : "郵送"))}</span>
        <span>出願期間 ${g.h.applyFrom ? md(g.h.applyFrom) : "?"}〜${g.h.applyTo ? md(g.h.applyTo) : '<span class="alert">未登録</span>'}</span>${left !== null ? `<span class="${left <= 3 && inc ? "alert" : ""}">${left < 0 ? `締切を${-left}日過ぎた` : left === 0 ? "今日が締切" : `締切まで${left}日`}</span>` : ""}<span>未完了 <b class="num">${inc}</b>/${g.as.length}人</span></div>
        ${
@@ -10365,33 +10756,35 @@ function sendPage() {
         (!st.scls || String(S(a.sid).kumi) === String(st.scls)) &&
         (!st.ssc || info(a).c.id === st.ssc),
     );
-    if (st.sflt === "nosent") as = as.filter((a) => !sendOf(a).sent);
-    if (st.sflt === "noarr") as = as.filter((a) => sendOf(a).sent && !sendOf(a).arrive);
+    if (st.sflt === "nosent") as = as.filter(sendOpen);
+    if (st.sflt === "noarr") as = as.filter(arriveOpen);
     if (st.sflt === "done") as = as.filter((a) => sendOf(a).arrive);
     // 未発送 → 到着が未確認 → 到着まで済み。その中は出願締切の早い順
-    const stage = (a) => (sendOf(a).arrive ? 2 : sendOf(a).sent ? 1 : 0);
+    // 試験の日が過ぎた・結果が入った受験は、残りに数えず、いちばん下に回す
+    const stage = (a) => (sendOpen(a) ? 0 : arriveOpen(a) ? 1 : sendOf(a).arrive ? 2 : 3);
     as.sort(
       (x, y) => stage(x) - stage(y) || (info(x).applyTo || "9").localeCompare(info(y).applyTo || "9") || appSort(x, y),
     );
     draw.as = as;
     const n = (k) => as.filter(k).length;
     $("#tb").innerHTML =
-      `<div class="kpis"><div class="kpi"><div class="v">${as.length}</div><div class="l">対象の受験</div></div><div class="kpi ${n((a) => !sendOf(a).sent) ? "hot" : ""}"><div class="v">${n((a) => !sendOf(a).sent)}</div><div class="l">未発送</div></div><div class="kpi ${n((a) => sendOf(a).sent && !sendOf(a).arrive) ? "hot" : ""}"><div class="v">${n((a) => sendOf(a).sent && !sendOf(a).arrive)}</div><div class="l">到着が未確認</div></div></div>
+      `<div class="kpis"><div class="kpi"><div class="v">${as.length}</div><div class="l">対象の受験</div></div><div class="kpi ${n(sendOpen) ? "hot" : ""}"><div class="v">${n(sendOpen)}</div><div class="l">未発送</div></div><div class="kpi ${n(arriveOpen) ? "hot" : ""}"><div class="v">${n(arriveOpen)}</div><div class="l">到着が未確認</div></div></div>
     <div class="scroll"><table><thead><tr><th></th><th>生徒</th><th>送付先</th><th>方法</th><th>出願締切</th><th>調査書作成</th><th>封筒</th><th>発送日</th><th>到着確認</th></tr></thead><tbody>${as
       .map((a) => {
         const s = S(a.sid),
           i = info(a),
           sd = sendOf(a),
           ed = canEdit(s) ? "" : "disabled",
-          late = !sd.sent && i.applyTo && diff(i.applyTo, t) <= 3;
-        return `<tr><td><input type="checkbox" class="ck" data-a="${a.id}" style="min-height:0;width:24px;height:24px" aria-label="選ぶ"></td><td style="white-space:nowrap"><a href="#student-${s.id}">${esc(sName(s))}</a></td><td>${esc(short(i.name))} <span class="tag">${esc(i.type)}</span></td><td style="white-space:nowrap">${esc(modeOf(a).doc)}</td><td class="${late ? "alert" : ""}">${md(i.applyTo) || "—"}</td>
+          late = sendOpen(a) && i.applyTo && diff(i.applyTo, t) <= 3,
+          over = !isLive(a) && !sd.arrive; // 記録は空いているが、もう問わない
+        return `<tr><td><input type="checkbox" class="ck" data-a="${a.id}" style="min-height:0;width:24px;height:24px" aria-label="選ぶ"></td><td style="white-space:nowrap"><a href="#student-${s.id}">${esc(sName(s))}</a></td><td>${esc(short(i.name))} <span class="tag">${esc(i.type)}</span>${over ? ` <span class="tag done">${a.result === "未発表" ? "試験済み" : esc(a.result)}</span>` : ""}</td><td style="white-space:nowrap">${esc(modeOf(a).doc)}</td><td class="${late ? "alert" : ""}">${md(i.applyTo) || "—"}</td>
       <td><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-sd="${a.id}|made" ${sd.made ? "checked" : ""} ${ed} style="min-height:0;width:24px;height:24px"><span class="tag">${sd.made ? md(sd.made).replace(/\(.\)/, "") : ""}</span></label></td>
       <td>${sd.env ? `<span class="tag">印刷済み ${md(sd.env).replace(/\(.\)/, "")}</span>` : '<span class="tag">—</span>'}</td>
       <td><input type="date" data-sd="${a.id}|sent" value="${esc(sd.sent || "")}" ${ed} style="width:10.5em" aria-label="発送日"></td>
       <td><input type="date" data-sd="${a.id}|arrive" value="${esc(sd.arrive || "")}" ${ed} style="width:10.5em" aria-label="到着確認日"></td></tr>`;
       })
       .join("")}</tbody></table></div>
-    <p class="note">到着確認は、高校からの受付の連絡や受験票が届いた日を入れます。発送から5日たっても到着確認がないと「入力漏れ・点検」に出ます。</p>`;
+    <p class="note">到着確認は、高校からの受付の連絡や受験票が届いた日を入れます。発送から5日たっても到着確認がないと「入力漏れ・点検」に出ます。発送日は「出願の進み具合」の「調査書の発送」と同じ記録で、どちらで入れても両方に入ります。試験の日が過ぎた受験は、空いていても残りに数えません。</p>`;
     $("#tb")
       .querySelectorAll("[data-sd]")
       .forEach(
@@ -10403,7 +10796,8 @@ function sendPage() {
             if (k === "made") {
               if (e.checked) a.send.made = today();
               else delete a.send.made;
-            } else a.send[k] = e.value;
+            } else if (k === "sent") setSent(a, e.value);
+            else a.send[k] = e.value;
             logIt({
               sid: a.sid,
               aid: a.id,
@@ -10412,7 +10806,6 @@ function sendPage() {
             let w = "";
             if (a.send.sent && a.send.arrive && a.send.arrive < a.send.sent) w = "到着日が発送日より前になっています。";
             else if (e.value && e.value > today()) w = "今日より後の日付です。打ち間違いがないか確かめてください。";
-            if (k === "sent" && a.send.sent && !a.send.made) a.send.made = a.send.sent;
             touch(a);
             save(w || "保存しました");
             redrawLater(draw, e);
@@ -10448,9 +10841,7 @@ function sendPage() {
       return;
     }
     E.forEach((a) => {
-      a.send ??= {};
-      a.send.sent = today();
-      a.send.made ??= today();
+      setSent(a, today());
       logIt({ sid: a.sid, aid: a.id, what: `${appLbl(a)}: 調査書の発送日を「${today()}」にした` });
       touch(a);
     });
@@ -10557,9 +10948,9 @@ function issues() {
       nm = short(i.name) + " " + i.type;
     if (i.c.kubun === "私立" && !a.method)
       P("漏れ", "受験方法が未入力", a.sid, a.id, `${nm}: 受験方法(単願・併願など)が未入力`);
-    if (a.apply === "出願済み" && !a.no)
+    if (a.apply === "出願済み" && !a.no && isOpen(a))
       P("漏れ", "受験番号が未入力", a.sid, a.id, `${nm}: 出願済みなのに受験番号が未入力`);
-    if (m.eapp && !stepsDone(a) && i.applyTo && i.applyTo < t)
+    if (stepsOpen(a) && i.applyTo && i.applyTo < t)
       P(
         "漏れ",
         "出願の手続きが期限切れ",
@@ -10570,7 +10961,7 @@ function issues() {
     if (isDue(a)) P("漏れ", "結果が未入力", a.sid, a.id, `${nm}: 発表日(${md(i.ann)})を過ぎたが結果が未入力`);
     if (PASS.has(a.result) && a.proc === "未手続き" && i.dead && i.dead < t)
       P("漏れ", "手続き締切を過ぎた", a.sid, a.id, `${nm}: 手続き締切(${md(i.dead)})を過ぎたが未手続き`);
-    if (needSend(a) && !sd.sent && i.applyTo && diff(i.applyTo, t) <= 3)
+    if (sendOpen(a) && i.applyTo && diff(i.applyTo, t) <= 3)
       P(
         "漏れ",
         "調査書が未発送",
@@ -10578,21 +10969,13 @@ function issues() {
         a.id,
         `${nm}: 出願締切(${md(i.applyTo)})${i.applyTo < t ? "を過ぎた" : "が近い"}が、調査書が未発送`,
       );
-    if (sd.sent && !sd.arrive && diff(t, sd.sent) >= 5)
+    if (arriveOpen(a) && diff(t, sd.sent) >= 5)
       P("漏れ", "到着が未確認", a.sid, a.id, `${nm}: ${md(sd.sent)}に発送したが、到着が未確認`);
-    if (a.apply === "未出願" && a.result !== "未発表")
-      P(
-        "点検",
-        "未出願なのに結果がある",
-        a.sid,
-        a.id,
-        `${nm}: 出願状況が「未出願」のまま、結果「${a.result}」が入っている`,
-      );
     if (a.result !== "未発表" && a.result !== "欠席・辞退" && i.ann && i.ann > t)
       P("点検", "発表日前の結果", a.sid, a.id, `${nm}: 発表日(${md(i.ann)})より前に結果「${a.result}」が入っている`);
     {
       const ad = i.applyFrom || i.applyTo;
-      if (a.cons?.need && CONS_EARLY.has(a.cons.st || "未申請") && ad && diff(ad, t) <= 14) {
+      if (a.cons?.need && isLive(a) && CONS_EARLY.has(a.cons.st || "未申請") && ad && diff(ad, t) <= 14) {
         const dl = ymd(new Date(pd(ad) - 7 * 864e5));
         P(
           "漏れ",
@@ -10603,7 +10986,7 @@ function issues() {
         );
       }
     }
-    if (i.c.kubun === "公立" && !a.selfDoc && a.result === "未発表" && i.applyTo && diff(i.applyTo, t) <= 7)
+    if (i.c.kubun === "公立" && !a.selfDoc && isLive(a) && i.applyTo && diff(i.applyTo, t) <= 7)
       P(
         "漏れ",
         "自己評価資料が未提出",
@@ -10666,7 +11049,8 @@ function issues() {
   act.forEach((s) => {
     const as = appsOf(s.id).filter((a) => a.apply !== "取り下げ"),
       d = dest(s.id);
-    if (!as.length) P("未登録", "受験の登録がない", s.id, null, "受験の登録がない(これから受験を追加する生徒)");
+    if (!as.length && d.cat === "未定")
+      P("未登録", "受験の登録がない", s.id, null, "受験の登録がない(これから受験を追加する生徒)");
     if (!s.kana) P("漏れ", "ふりがなが未入力", s.id, null, "ふりがなが未入力");
     const passed = as.filter((a) => PASS.has(a.result));
     if (as.length && !as.some((a) => a.result === "未発表") && passed.length && d.cat === "未定")
@@ -10717,7 +11101,7 @@ function issues() {
         `単願(単願扱い)が${tans.length}件ある(${tans.map((a) => short(info(a).name)).join("、")})`,
       );
     const byD = {};
-    as.forEach((a) => {
+    as.filter(isOpen).forEach((a) => {
       const e = info(a).exam;
       if (e) (byD[e] ??= []).push(a);
     });
@@ -11015,25 +11399,64 @@ function tsuiPage() {
 }
 
 /* ---------- 年度管理 ---------- */
+/* しめくくりで残っているもの。ホームの「そろいました」と年度管理の点検で同じ数え方をする */
+function yearLeft(ids) {
+  const A = D.apps.filter((a) => ids.has(a.sid) && a.apply !== "取り下げ"),
+    is = issues().filter((x) => !x.sid || ids.has(x.sid));
+  return [
+    ["結果が未発表のままの受験", A.filter(isOpen).length, "#ledger", () => Object.assign(st, { lflt: "open", cls: "", lsc: "", lq: "" })],
+    ["合格したのに手続きが「未手続き」「延納中」の受験", A.filter(procOpen).length, "#ledger", () => Object.assign(st, { lflt: "proc", cls: "", lsc: "", lq: "" })],
+    ["進路先が未定の生徒", [...ids].filter((id) => dest(id).cat === "未定").length, "#students", () => Object.assign(st, { flt: "undec", cls: "", q: "" })],
+    ["入力漏れ・確かめること", is.filter((x) => x.cat !== "未登録").length, "#check", () => Object.assign(st, { ccls: "", ccat: "" })],
+    ["確認待ち(主事の確認がまだ)", A.filter(needChk).length + [...ids].filter(destNeedChk).length, "#confirm", () => Object.assign(st, { kcls: "" })],
+  ]; // prettier-ignore
+}
 function yearPage() {
   const m = $("#main"),
     ok = canMaster();
-  const own = (D.track || []).filter((x) => x.own).length;
-  m.innerHTML = `<h1>年度管理</h1><p class="sub">今の台帳: <b>${esc(D.year || "")}</b>(生徒 ${active().length}人、受験 ${D.apps.length}件)。年度の終わりに、記録を書き出して保管し、次の年度を始めます。</p>
+  const own = (D.track || []).filter((x) => x.own).length,
+    Y = yearLeft(activeIds()),
+    left = Y.filter((x) => x[1]).length,
+    ye = D.yearEnd || {};
+  m.innerHTML = `<h1>年度管理</h1><p class="sub">今の台帳: <b>${esc(D.year || "")}</b>(生徒 ${active().length}人、受験 ${D.apps.length}件)。年度の終わりに、残りをなくし、記録を書き出して保管してから、次の年度を始めます。</p>
+  <h2>年度のしめくくり</h2>
+  <p>${left ? `残っているものが <b>${left}項目</b> あります。件数を押すと、その入力ができる画面に移ります。` : '<span class="chip ok">そろいました</span> 結果・手続き・進路先・確認がすべて入っています。下の1から順に進めてください。'}</p>
+  <table class="yend"><thead><tr><th>状態</th><th>確かめること</th><th class="n">残り</th></tr></thead><tbody>${Y.map(
+    ([l, n, h], i) =>
+      `<tr><td>${n ? '<span class="chip due">残り</span>' : '<span class="chip ok">済み</span>'}</td><td>${esc(l)}</td><td class="n">${n ? `<a href="${h}" data-yl="${i}"><b>${n}</b>件</a>` : "0件"}</td></tr>`,
+  ).join("")}</tbody></table>
+  <p class="note">就職・そのほかの進路の生徒は、生徒のページの「進路先」で区分を選ぶと、進路未定から外れます。</p>
   ${
     ok
-      ? `<div class="box"><h2 style="margin-top:0">1. この年度の記録を書き出す</h2><p>台帳のすべて(生徒・受験・評定・相談・履歴)を1つのファイルに書き出します。校内の決まりに従って保管してください。</p><div class="bar"><button type="button" id="y1">この年度を書き出す</button></div></div>
-  <div class="box"><h2 style="margin-top:0">2. 自校の結果を追跡データに足す</h2><p>模試の点数がある生徒の受験結果(合格・不合格)を、合格可能性の目安に使う追跡データに足します。名前は入れず、年度・高校・学科・点数・合否・3年の評定合計だけを残します。${own ? `いま自校の分は ${own}件あります。` : ""}</p><div class="bar"><button type="button" id="y2">足す</button></div></div>
-  <div class="box"><h2 style="margin-top:0">3. 新しい年度を始める</h2><p>生徒・受験・評定・相談・模試・変更履歴を消して、空の台帳にします。アプリの設定は残ります。先に1で書き出してください。</p><div class="bar"><button type="button" class="warn" id="y3">新しい年度を始める</button></div></div>
+      ? `<div class="box"><h2 style="margin-top:0">1. 集計を出す</h2><p>教育委員会への報告や会議の資料に使う集計表を、Excelか印刷で出します。上の残りが0件になってから出すと、数字が動きません。</p><div class="bar"><a class="btnlink" href="#stats">集計(教育委員会)へ</a></div></div>
+  <div class="box"><h2 style="margin-top:0">2. この年度の記録を書き出す</h2><p>台帳のすべて(生徒・受験・評定・相談・履歴)を1つのファイルに書き出します。校内の決まりに従って保管してください。${ye.exported ? ` <span class="chip ok">書き出し済み</span> ${md(ye.exported)}${ye.by ? " " + esc(ye.by) : ""}` : ""}</p><div class="bar"><button type="button" id="y1" class="${ye.exported ? "" : "pri"}">この年度を書き出す</button></div></div>
+  <div class="box"><h2 style="margin-top:0">3. 自校の結果を追跡データに足す</h2><p>模試の点数がある生徒の受験結果(合格・不合格)を、合格可能性の目安に使う追跡データに足します。名前は入れず、年度・高校・学科・点数・合否・3年の評定合計だけを残します。${own ? `いま自校の分は ${own}件あります。` : ""}</p><div class="bar"><button type="button" id="y2">足す</button></div></div>
+  <div class="box"><h2 style="margin-top:0">4. 新しい年度を始める</h2><p>生徒・受験・評定・相談・模試・変更履歴を消して、空の台帳にします。アプリの設定は残ります。共有フォルダの「受験台帳.json」はそのまま次の年度の台帳になるので、<b>先に2で書き出してください</b>。ほかの先生が前の年度の画面を開いたままでも、その入力が新しい台帳に混ざることはありません。</p><div class="bar"><button type="button" class="warn" id="y3">新しい年度を始める</button></div></div>
   <div class="box"><h2 style="margin-top:0">名簿を入れ直したいとき</h2><p>年度の途中で生徒名簿を最初から入れ直したいときは、生徒と、その受験・評定・相談・模試などの記録を消せます。学校マスタ・教員名簿・設定は残ります。</p><div class="bar"><button type="button" class="warn" id="y4">生徒と受験をすべて消す</button></div></div>`
-      : '<p class="note">年度の切り替えは進路指導主事が行います。</p>'
+      : '<p class="note">集計、記録の書き出し、年度の切り替えは進路指導主事が行います。</p>'
   }`;
+  m.querySelectorAll("[data-yl]").forEach(
+    (e) =>
+      (e.onclick = () => {
+        Y[+e.dataset.yl][3]();
+        keepSt();
+      }),
+  );
   if (!ok) return;
   $("#y1").onclick = async () => {
     const text = JSON.stringify(D, null, 1),
       file = `受験台帳_${(D.year || "").replace(/[()（）\s]/g, "")}_${ymd(new Date())}.json`,
       blob = new Blob([text], { type: "application/json" });
-    if (!(await saveBlob(file, blob))) toast("この画面ではファイルを保存できません。Edge か Chrome で公開ページを開いて使ってください");
+    saveLocal.ok = true;
+    if (!(await saveBlob(file, blob))) {
+      toast("この画面ではファイルを保存できません。Edge か Chrome で公開ページを開いて使ってください");
+      return;
+    }
+    if (!saveLocal.ok) return;
+    D.yearEnd = { ...(D.yearEnd || {}), exported: today(), by: roleLbl() };
+    logIt({ what: `年度の記録を書き出した(${file})` });
+    save();
+    yearPage();
   };
   $("#y2").onclick = () => {
     const yr = D.year || "";
@@ -11067,11 +11490,14 @@ function yearPage() {
   $("#y3").onclick = () =>
     ask(
       "新しい年度を始める",
-      `<div class="grid2"><label>新しい年度<input id="ny" value=""></label></div>
+      `${ye.exported ? "" : '<div class="warnbox"><b>この年度の記録をまだ書き出していません。</b>始めると、今の生徒と受験の記録は台帳から消えます。先に「2. この年度の記録を書き出す」で保管してください。</div>'}
+   ${left ? `<p>しめくくりの点検で、残っているものが${left}項目あります。</p>` : ""}
+   <div class="grid2"><label>新しい年度<input id="ny" value=""></label></div>
    <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="nk1" checked style="min-height:0;width:24px;height:24px"> 学校マスタ(高校と日程)を残す</label>
    <label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" id="nk2" checked style="min-height:0;width:24px;height:24px"> 追跡データを残す</label>
    <label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" id="nk3" checked style="min-height:0;width:24px;height:24px"> 教員名簿を残す(担任のクラスは選び直す)</label>
-   <p class="note">学校マスタを残したときは、日程を新しい年度のものに直してください(公立は「入っている県の入試データを入れ直す」か公立用テンプレート)。</p>`,
+   <p class="note">学校マスタを残したときは、日程を新しい年度のものに直してください(公立は「入っている県の入試データを入れ直す」か公立用テンプレート)。始めたあと、ホームに「はじめの準備」がもう一度出ます。</p>
+   ${ye.exported ? "" : '<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="nkx" style="min-height:0;width:24px;height:24px"> 書き出さずに消してよい</label>'}`,
       [
         [
           "空にして始める",
@@ -11081,10 +11507,15 @@ function yearPage() {
               toast("新しい年度を入れてください");
               return false;
             }
+            if (!ye.exported && !$("#nkx").checked) {
+              toast("まだ書き出していません。書き出すか、「書き出さずに消してよい」に印を付けてください");
+              return false;
+            }
             const keepS = $("#nk1").checked,
               keepT = $("#nk2").checked,
               keepP = $("#nk3").checked;
             D = {
+              lid: "y:" + y + rid(), // 台帳の代を変える。前の年度の画面からの保存は、この台帳に混ぜない
               v: 1,
               real: true,
               year: y,
@@ -11105,7 +11536,7 @@ function yearPage() {
               grades: {},
               log: [],
               seq: D.seq,
-              cfg: D.cfg,
+              cfg: { ...D.cfg, okSet: false, okMaster: false }, // 日程は年度で変わるので、準備の確かめをやり直す
               track: keepT ? D.track || [] : [],
               trackInfo: keepT ? D.trackInfo || {} : {},
               pubInfo: D.pubInfo,
@@ -12501,8 +12932,13 @@ function restoreApp(x) {
 }
 
 /* ---------- このアプリについて(更新履歴・ライセンス) ---------- */
-const APP_VER = "1.18";
+const APP_VER = "1.19";
 const CHANGES = [
+  [
+    "1.19",
+    "2026-12-23",
+    "年度の始めから終わりまで迷わず使えるように、設計を見直した。(1) ホームの先頭に「年度の流れ」を出す。入試の日程から1年を8つの時期(準備と受験の登録、私立の出願、私立の試験と発表、公立の出願、志願先変更、公立の検査、公立の発表、年度のしめくくり)に分け、いまの時期と、その時期にすること、開くページを示す。(2) 試験の日が過ぎた・結果が入った受験は、出願の段階や調査書の発送などの過ぎた締切を、もう入力漏れに数えない。結果を入れると出願は自動で「出願済み」になる。これで、結果と進路先を入れ終えれば、入力漏れが0件になる。(3) 私立の出願の段階「調査書の発送」と、調査書の送付の「発送日」を同じ記録にした。どちらで入れても両方に入る。(4) ホームの「結果の未入力」「手続き締切」を押すと、その分だけにしぼった受験台帳が開き、そのまま入力できる。受験台帳のしぼりこみに「結果が未発表」「合格で手続きがまだ」を足した。(5) 年度管理に「年度のしめくくり」を作った。残っている結果・手続き・進路先・入力漏れ・確認待ちの件数を並べ、0件になったら集計、書き出し、新年度の順に進める。書き出す前に新しい年度を始めようとすると止める。新しい年度では「はじめの準備」をもう一度出す。(6) 年度を切り替えた・名簿を消したあとに、ほかの先生が前の画面のまま保存しても、前の生徒が新しい台帳に戻らないようにした(その画面は新しい台帳に入れ替わる)。(7) 就職など進路先の区分が決まっている生徒は「受験の登録がない」に出さない。ホームの担任向けの説明は折りたたみ、練習モードの説明は画面の上の帯だけにした。",
+  ],
   [
     "1.18",
     "2026-12-22",
@@ -13535,6 +13971,9 @@ function enter(m, d) {
     D = d;
     fix();
     try {
+      // 開いた台帳が、このパソコンに残っている控えと別の代(前の年度など)なら、前の控えは残さない
+      const old = localStorage.getItem(KEY);
+      if (old && lidOf(old) !== D.lid) localStorage.removeItem(BK);
       localStorage.setItem(KEY, JSON.stringify(D));
     } catch (e) {}
   } else load();
