@@ -1943,6 +1943,69 @@ td + td {
     border-color: #4a6aa8;
   }
 }
+/* 版1.21 押せる行に「›」を出す。押した先の行や欄は、2秒ほど色をつけて知らせる */
+@media screen {
+  tr.go td:last-child {
+    position: relative;
+    padding-right: 24px;
+  }
+  tr.go td:last-child::after,
+  a.dayrow::after {
+    content: "›";
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--mut);
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 1;
+  }
+}
+tr.go:focus-visible {
+  outline-offset: -3px;
+}
+a.dayrow {
+  display: block;
+  position: relative;
+  padding: 5px 26px 5px 8px;
+  margin: 0 0 0 -8px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+a.dayrow:hover {
+  background: var(--sea);
+}
+.ckc a {
+  text-decoration: none;
+}
+.grid2 .w2 {
+  grid-column: span 2;
+}
+@media (max-width: 720px) {
+  .grid2 .w2 {
+    grid-column: 1 / -1;
+  }
+}
+tr.flash td,
+.flash:not(tr) {
+  animation: flash 2.4s ease-out;
+}
+@keyframes flash {
+  0%,
+  80% {
+    background-color: var(--sea);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  tr.flash td,
+  .flash:not(tr) {
+    animation: none;
+    background-color: var(--sea);
+  }
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -4188,7 +4251,9 @@ const ckS = (a) =>
   confirmed(a)
     ? `<span class="hanko" role="img" aria-label="確認済み" title="確認済み ${esc(a.chk.by + " " + a.chk.at)}">済</span>`
     : needChk(a)
-      ? '<span class="hanko mi" role="img" aria-label="未確認" title="未確認">未</span>'
+      ? canMaster()
+        ? '<a href="#confirm" title="押すと「確認待ち」のページに移ります" aria-label="未確認。「確認待ち」のページへ"><span class="hanko mi" aria-hidden="true">未</span></a>'
+        : '<span class="hanko mi" role="img" aria-label="未確認" title="進路指導主事の確認待ち">未</span>'
       : "";
 const chkTag = (a) =>
   confirmed(a)
@@ -6212,6 +6277,9 @@ function setAppField(a, k, v) {
   touch(a);
   return w;
 }
+/* 合格を入れたのに、その受験がまだ進路先になっていない(次に手続きと進路先を入れる) */
+const passNext = (a, k) => k === "result" && PASS.has(a.result) && dest(a.sid).aid !== a.id;
+const PASS_MSG = "合格を保存しました。続けて、手続きと進路先を入れてください";
 const DROP_MSG = "保存しました。進路先にしていた受験なので、進路先を「未定」に戻しました";
 const fieldSave = (a, k, v, el) => {
   if (!a) return; // 台帳が入れ替わって、もうない受験
@@ -6477,6 +6545,23 @@ const go = (h) => {
   if (location.hash === "#" + h) render();
   else location.hash = h;
 };
+/* 表の行から生徒のページへ。受験が分かる行(data-aid)なら、着いた先でその受験の行を見せる */
+const goStudent = (e) => {
+  st.focusAid = e.dataset.aid || "";
+  go("student-" + e.dataset.sid);
+};
+/* 押せる行は、Enter でもクリックと同じに動く */
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || !e.target.matches?.("tr.go")) return;
+  e.preventDefault();
+  e.target.click();
+});
+/* 見てほしい行や欄に2秒ほど色をつける */
+const flash = (...els) =>
+  els.filter(Boolean).forEach((el) => {
+    el.classList.add("flash");
+    setTimeout(() => el.classList.remove("flash"), 2400);
+  });
 
 /* ---------- はじめの準備(本番) ---------- */
 const setupSteps = () => [
@@ -6754,12 +6839,17 @@ function home() {
     st.lsc = "";
     st.lq = "";
   };
+  const ledSc = (scid) => () => {
+    led("")();
+    st.lsc = scid;
+  };
   const showKpi = !(setupOpen() && !D.students.length),
     SL = showKpi ? seasons(ids) : [],
     closing = SL.some((x) => x.key === "close" && x.st === "now"),
     left = A.filter(isOpen).length + undec.length + nMore + nOdd + nChk,
     who = mine && !st.hall ? `${mine}組` : "3年";
   kpi.acts = [];
+  dayList.acts = [];
   const none = act.filter((s) => !appsOf(s.id).length);
   const m = $("#main");
   m.innerHTML = `<h1>${md(t)}の進路事務</h1><p class="sub">${esc(D.year || "")} ${mine && !st.hall ? `<b>${mine}組</b>` : "3年"} ${act.length}人。数字を押すと、その一覧に移ります。${mine ? ` <button type="button" class="sm" id="hall">${st.hall ? mine + "組だけを見る" : "学年全体を見る"}</button>` : ""}</p>
@@ -6789,10 +6879,10 @@ function home() {
   <div class="cols">
    <section>${list("結果の未入力(発表日を過ぎています)", due, (a) => `発表 ${md(info(a).ann)}`, true)}
    ${list("手続き締切が近い合格(未手続き)", pdue, (a) => `締切 ${md(info(a).dead)}`, true)}
-   ${list("出願の手続きが終わっていない(締切7日以内)", appDue, (a) => `締切 ${md(info(a).applyTo)} ・ ${stepN(a)}/${ES(a).length}`, true)}</section>
+   ${list("出願の手続きが終わっていない(締切7日以内)", appDue, (a) => `締切 ${md(info(a).applyTo)} ・ <span style="white-space:nowrap">手続き ${stepN(a)}/${ES(a).length}</span>`, true)}</section>
    <section>${list("今日の試験・面接", todayEx, (a) => esc(info(a).type))}
-   ${dayList("これから7日の試験", weekEx, (a) => info(a).exam)}
-   ${dayList("これから7日の発表", weekAnn, (a) => info(a).ann)}</section>
+   ${dayList("これから7日の試験", weekEx, (a) => info(a).exam, ledSc)}
+   ${dayList("これから7日の発表", weekAnn, (a) => info(a).ann, ledSc, true)}</section>
   </div>
   <h2>クラスごとの進路確定</h2>
   ${classes()
@@ -6831,7 +6921,8 @@ function home() {
   };
   m.querySelectorAll(".kpi[data-act]").forEach((e) => (e.onclick = run(kpi.acts)));
   m.querySelectorAll(".season [data-act]").forEach((e) => (e.onclick = run(seasonBox.acts)));
-  m.querySelectorAll("[data-sid]").forEach((e) => (e.onclick = () => go("student-" + e.dataset.sid)));
+  m.querySelectorAll(".dayrow").forEach((e) => (e.onclick = run(dayList.acts)));
+  m.querySelectorAll("[data-sid]").forEach((e) => (e.onclick = () => goStudent(e)));
 }
 function kpi(l, v, href, cls, flt) {
   if (v === 0 || v === "0") cls = (cls || "") + " z"; // 0件は薄く小さく(版1.8)
@@ -6848,13 +6939,13 @@ function list(title, arr, sub, hot) {
           .slice(0, 12)
           .map((a) => {
             const s = S(a.sid);
-            return `<tr class="go" data-sid="${s.id}"><td>${esc(sName(s))}</td><td>${esc(short(info(a).name))} <span class="tag">${esc(info(a).type)}</span></td><td>${sub(a)}</td></tr>`;
+            return `<tr class="go" tabindex="0" data-sid="${s.id}" data-aid="${a.id}"><td style="white-space:nowrap">${esc(sName(s))}</td><td>${esc(short(info(a).name))} <span class="tag">${esc(info(a).type)}</span></td><td>${sub(a)}</td></tr>`;
           })
           .join("")}</tbody></table>${arr.length > 12 ? `<p class="note">ほか${arr.length - 12}件</p>` : ""}`
       : '<p class="empty">ありません</p>')
   );
 }
-function dayList(title, arr, dateOf) {
+function dayList(title, arr, dateOf, act, ann) {
   const g = {};
   arr.forEach((a) => {
     (g[dateOf(a)] ??= []).push(a);
@@ -6869,12 +6960,17 @@ function dayList(title, arr, dateOf) {
             const bySc = {};
             g[k].forEach((a) => {
               const n = info(a).name + " " + info(a).type;
-              bySc[n] = (bySc[n] || 0) + 1;
+              (bySc[n] ??= []).push(a);
             });
             return (
               `<div class="daygrp"><span class="num">${md(k)}</span></div>` +
               Object.entries(bySc)
-                .map(([n, c]) => `<div style="font-size:14px">${esc(n)} <b>${c}人</b></div>`)
+                .map(([n, L]) => {
+                  dayList.acts.push(act(info(L[0]).c.id));
+                  // 発表の日になっていて、まだ結果を入れていない生徒がいる学校
+                  const todo = ann && k <= today() && L.some((a) => isOpen(a) && canEdit(S(a.sid)));
+                  return `<a class="dayrow" href="#ledger" data-act="${dayList.acts.length - 1}">${esc(n)} <b>${L.length}人</b>${todo ? ' <span class="tag">結果を入れる</span>' : ""}</a>`;
+                })
                 .join("")
             );
           })
@@ -8972,7 +9068,7 @@ function students() {
       `<p class="note">${ss.length}人</p><table class="stack"><thead><tr><th>組</th><th>番</th><th>氏名</th><th>ふりがな</th><th class="n">内申<br>(1:1:1)</th><th class="n">受験</th><th>受験校と結果</th><th>進路先</th></tr></thead><tbody>${ss
         .map((s) => {
           const as = appsOf(s.id).sort((a, b) => (info(a).exam || "").localeCompare(info(b).exam || ""));
-          return `<tr class="go" data-sid="${s.id}"><td>${s.kumi}</td><td>${s.ban}</td><td><b>${esc(s.name)}</b></td><td class="tag">${esc(s.kana)}</td><td class="n">${((n) => (n.miss.length === 3 ? "" : n.basic + (n.miss.length ? "*" : "")))(naishin(s.id))}</td><td class="n">${as.length}</td><td>${as.map((a) => chip(a)).join("") || '<span class="tag">未登録</span>'}</td><td>${esc(destText(s.id))}</td></tr>`;
+          return `<tr class="go" tabindex="0" data-sid="${s.id}"><td>${s.kumi}</td><td>${s.ban}</td><td><b>${esc(s.name)}</b></td><td class="tag">${esc(s.kana)}</td><td class="n">${((n) => (n.miss.length === 3 ? "" : n.basic + (n.miss.length ? "*" : "")))(naishin(s.id))}</td><td class="n">${as.length}</td><td>${as.map((a) => chip(a)).join("") || '<span class="tag">未登録</span>'}</td><td>${esc(destText(s.id))}</td></tr>`;
         })
         .join("")}</tbody></table>`;
     $("#tb")
@@ -9087,7 +9183,7 @@ function student(id) {
       const i = info(a),
         mo = modeOf(a),
         sd = sendOf(a);
-      return `<tr><td style="min-width:12em"><b>${esc(i.name)}</b>${ed ? ` <button type="button" class="sm" data-edit="${a.id}" style="white-space:nowrap;min-height:28px;padding:0 8px">編集</button>` : ""}<span class="tag" style="display:block;color:var(--ink)">${esc(i.type)}</span>${a.course ? `<span class="tag ell" style="max-width:16em" title="${esc(a.course)}">${esc(a.course)}</span>` : ""}
+      return `<tr data-aid="${a.id}"><td style="min-width:12em"><b>${esc(i.name)}</b>${ed ? ` <button type="button" class="sm" data-edit="${a.id}" style="white-space:nowrap;min-height:28px;padding:0 8px">編集</button>` : ""}<span class="tag" style="display:block;color:var(--ink)">${esc(i.type)}</span>${a.course ? `<span class="tag ell" style="max-width:16em" title="${esc(a.course)}">${esc(a.course)}</span>` : ""}
    <br><span class="tag">${mo.eapp ? `<a href="#apply">電子出願 ${stepN(a)}/${ES(a).length}</a>` : "書面出願"}${needSend(a) ? ` ・ <a href="#send">調査書 ${sd.arrive ? "到着済み" : sd.sent ? "発送済み " + md(sd.sent) : "未発送"}</a>` : ""}</span>
    <br>${chkTag(a)}${canMaster() && needChk(a) ? ` <button type="button" class="sm" data-ok="${a.id}">確認済みにする</button>` : ""}<br>${ed || a.cons ? `<button type="button" class="sm" data-cons="${a.id}" style="margin-top:4px">受験上の配慮${a.cons?.need ? "" : "…"}</button> ` : ""}${consTag(a)}${a.changedFrom ? ' <span class="tag">志願先変更で追加</span>' : ""}${a.chgTo ? ' <span class="tag">志願先変更で取り下げ</span>' : ""}${i.c.kubun === "公立" ? ` <span class="tag${a.selfDoc ? "" : " alert"}">自己評価資料 ${a.selfDoc ? "提出 " + md(a.selfDoc) : "未提出"}</span>` : ""}${i.c.kubun === "私立" ? " " + mokuTag(a) : ""}${ed && i.c.kubun === "公立" && a.apply !== "取り下げ" && !PASS.has(a.result) ? ` <button type="button" class="sm" data-chg="${a.id}">志願先変更…</button>` : ""}</td><td>${mInput(a, ed ? "" : "disabled")}</td><td><input type="date" data-k="exam" data-a="${a.id}" value="${esc(i.exam)}" ${ed ? "" : "disabled"} aria-label="受験日" style="width:9.4em;font-size:14px;padding:3px 2px">${a.exam ? ' <span class="tag">個別</span>' : ""}${i.h.intv ? `<br><span class="tag">面接 ${md(i.h.intv)}</span>` : ""}</td><td><input data-k="no" data-a="${a.id}" value="${esc(a.no || "")}" ${ed ? "" : "disabled"} aria-label="受験番号" style="width:5.2em;padding:3px 5px" inputmode="numeric"></td>
   <td><select data-k="apply" data-a="${a.id}" ${ed ? "" : "disabled"} aria-label="出願">${opt(APPLY, a.apply)}</select></td>
@@ -9111,7 +9207,7 @@ function student(id) {
   <h2>進路先</h2>
   <div class="box"><div class="grid2">
    <label>区分<select id="dcat" ${ed ? "" : "disabled"}>${opt(DESTS, d.cat)}</select></label>
-   <label>進学先(合格した受験から1件)<select id="daid" ${ed && d.cat === "進学" ? "" : "disabled"}><option value="">—</option>${opt(
+   <label>進学先(合格した受験から1件)<select id="daid" ${ed && d.cat === "進学" ? "" : "disabled"}><option value="">${passed.length ? "—" : "合格した受験がまだありません"}</option>${opt(
      passed.map((a) => [a.id, info(a).name + " " + info(a).type + (a.course ? " " + a.course : "")]),
      d.aid,
    )}</select></label>
@@ -9144,10 +9240,16 @@ function student(id) {
             ? DROP_MSG
             : early
               ? "保存しました。発表日より前です。入力する受験を間違えていないか確かめてください"
-              : "保存しました",
+              : passNext(a, e.dataset.k)
+                ? PASS_MSG
+                : "保存しました",
         );
         if (setAppField.ask) offerSteps(a, () => keepView(redo));
-        redrawLater(redo, e);
+        const nx = passNext(a, e.dataset.k);
+        redrawLater(() => {
+          redo();
+          if (nx) flash(m.querySelector(`[data-k="proc"][data-a="${a.id}"]`), $(dest(id).cat === "進学" ? "#daid" : "#dcat"));
+        }, e);
       }),
   );
   m.querySelectorAll("[data-ok]").forEach(
@@ -9237,6 +9339,16 @@ function student(id) {
           .find((h) => h.textContent.startsWith(e.dataset.jump))
           ?.scrollIntoView({ behavior: "smooth" })),
   );
+  if (st.focusAid) {
+    const tr = m.querySelector(`tr[data-aid="${CSS.escape(st.focusAid)}"]`);
+    // render() が最後に画面を一番上へ戻すので、そのあとで動かす
+    if (tr)
+      setTimeout(() => {
+        tr.scrollIntoView({ block: "center" });
+        flash(tr);
+      }, 0);
+  }
+  delete st.focusAid;
 }
 function appForm(s, a, after) {
   after = after || (() => student(s.id));
@@ -9251,8 +9363,8 @@ function appForm(s, a, after) {
   ask(
     isNew ? `${s.name} の受験を追加` : `${s.name} の受験を編集`,
     `<div class="grid2">
-   <label>学校名でしぼりこむ<input id="fsq" data-nog="1" placeholder="${isPrac() ? "例 風見原、ひかり" : "例 越谷、栄"}"></label><span></span>
-   <label>学校<select id="fsc"><option value="">選んでください</option>${[
+   <label>学校名でしぼりこむ<input id="fsq" data-nog="1" placeholder="${isPrac() ? "例 風見原、ひかり" : "例 越谷、栄"}"></label>
+   <label class="w2">学校<select id="fsc"><option value="">選んでください</option>${[
      ["公立(県立・市立)", (c) => c.kubun === "公立"],
      ["私立", (c) => c.kubun === "私立"],
      ["国立・高専・その他", (c) => !["公立", "私立"].includes(c.kubun)],
@@ -9271,10 +9383,11 @@ function appForm(s, a, after) {
    <label>学科・コース<select id="fco"></select></label>
    <label>受験方法<input id="fme" list="ml-form" value="${esc(a.method || "")}" placeholder="単願・併願・学校独自の方法"><datalist id="ml-form"></datalist></label>
    <div id="fmb" style="grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div>
+   ${isNew ? '<details id="fmore" style="grid-column:1/-1"><summary>受験番号・出願状況など(あとからでも入れられます)</summary><div class="grid2" style="margin-top:8px">' : ""}
    <label>受験番号<input id="fno" value="${esc(a.no || "")}"></label>
    <label>出願状況<select id="fap">${opt(APPLY, a.apply)}</select></label>
    <label>試験日を個別に変える<input type="date" id="fex" value="${esc(a.exam || "")}"></label>
-   <label>備考<input id="fnt" value="${esc(a.note || "")}"></label></div>
+   <label>備考<input id="fnt" value="${esc(a.note || "")}"></label>${isNew ? "</div></details>" : ""}</div>
    <p class="note">試験日・発表日・締切は学校マスタの入試日程から入ります。違う日に受けるときだけ「個別に変える」を入れてください。</p><div id="fw"></div>`,
     [
       ...(isNew
@@ -9349,10 +9462,12 @@ function appForm(s, a, after) {
           }
           const no = z2h($("#fno").value).replace(/\s/g, "");
           if (no && !NO_RE.test(no)) {
+            if ($("#fmore")) $("#fmore").open = true;
             $("#fw").innerHTML = '<div class="warnbox">受験番号には数字と英字(とハイフン)だけを入れてください。</div>';
             return false;
           }
           if ($("#fex").value && yearOff($("#fex").value)) {
+            if ($("#fmore")) $("#fmore").open = true;
             $("#fw").innerHTML =
               '<div class="warnbox">受験日の年が離れすぎています。打ち間違いがないか確かめてください。</div>';
             return false;
@@ -9395,15 +9510,31 @@ function appForm(s, a, after) {
       ],
     ],
     () => {
-      let selSh = a.shid || "";
-      const fill = () => {
+      let selSh = a.shid || "",
+        autoMe = ""; // 入試区分に合わせて自動で入れた受験方法。先生が入れた値は上書きしない
+      const mark = () =>
+        $("#fmb")
+          .querySelectorAll("[data-mb]")
+          .forEach((x) => x.classList.toggle("pri", x.dataset.mb === $("#fme").value));
+      const autoM = () => {
+        const e = $("#fme"),
+          h = SH($("#fsh").value);
+        if (e.value && e.value !== autoMe) return;
+        const hit = h ? methodsOf(h.scid).filter((m) => (h.type || "").startsWith(m)) : [];
+        e.value = autoMe = hit.sort((x, y) => y.length - x.length)[0] || "";
+        if (e.value) e.classList.remove("bad");
+      };
+      // pick: 先生が学校を選んだとき。日程が1つだけなら選び、受験方法も合わせる
+      const fill = (pick) => {
         const c = SC($("#fsc").value),
           hs = D.scheds.filter((h) => h.scid === c?.id);
+        if (pick && hs.length === 1) selSh = hs[0].id;
         $("#fsh").innerHTML = !c
           ? '<option value="">先に学校を選んでください</option>'
           : hs.length
             ? opt([["", "選んでください"], ...hs.map((h) => [h.id, `${h.type}(試験 ${md(h.exam) || "未定"})`])], selSh)
             : '<option value="">日程が未登録です(学校マスタで追加)</option>';
+        if (pick) autoM();
         const ms = c ? methodsOf(c.id) : ["単願", "併願"];
         // 今の学科が学校マスタになくても、学校を変えないかぎり選択肢に残す(ほかの項目を直しただけで学科が消えないように)
         const own = a.course && c && c.id === cur?.scid && !(c.courses || []).includes(a.course) ? [a.course] : [];
@@ -9425,10 +9556,9 @@ function appForm(s, a, after) {
             (b) =>
               (b.onclick = () => {
                 $("#fme").value = b.dataset.mb;
+                autoMe = "";
                 $("#fme").classList.remove("bad");
-                $("#fmb")
-                  .querySelectorAll("[data-mb]")
-                  .forEach((x) => x.classList.toggle("pri", x === b));
+                mark();
                 chk();
               }),
           );
@@ -9464,7 +9594,7 @@ function appForm(s, a, after) {
       };
       $("#fsc").onchange = () => {
         selSh = ""; // 学校を変えたら日程は選び直し(保存するまで a は書き換えない)
-        fill();
+        fill(true);
       };
       $("#fsq").oninput = (e) => {
         const q = e.target.value.trim();
@@ -9482,12 +9612,20 @@ function appForm(s, a, after) {
         if (q && vis.length === 1 && $("#fsc").value !== vis[0].value) {
           $("#fsc").value = vis[0].value;
           selSh = "";
-          fill();
+          fill(true);
         }
       };
-      $("#fsh").onchange = chk;
+      $("#fsh").onchange = () => {
+        autoM();
+        mark();
+        chk();
+      };
       $("#fex").onchange = chk;
-      $("#fme").oninput = chk;
+      $("#fme").oninput = () => {
+        autoMe = "";
+        mark();
+        chk();
+      };
       fill();
       guardDlg();
     },
@@ -10425,7 +10563,7 @@ function soudanPage() {
     st.sosc,
   )}</select><span class="sp"></span><button type="button" id="pr">印刷</button></div>
   <p class="note">${rows.length}件のうち、相談の記録がないもの ${rows.filter((r) => !r.so.length).length}件、結果が○ ${rows.filter((r) => r.so.some((x) => x.result === "○")).length}件</p>
-  <div class="scroll"><table><thead><tr><th>組</th><th>番</th><th>氏名</th><th>学校</th><th>入試区分</th><th>受験方法</th><th>内申と目安</th><th>相談</th></tr></thead><tbody>${rows.map(({ a, s, so }) => `<tr class="go" data-sid="${s.id}"><td>${s.kumi}</td><td>${s.ban}</td><td>${esc(s.name)}</td><td>${esc(short(info(a).name))}</td><td>${esc(info(a).type)}</td><td>${esc(a.method || "")}</td><td>${mokuTag(a) || '<span class="tag">目安なし</span>'}</td><td>${so.length ? so.map((x) => `<span class="chip ${souCls(x.result)}">${md(x.date)} ${esc(x.result || "未")}</span>`).join("") : '<span class="chip due">記録なし</span>'}</td></tr>`).join("") || '<tr><td colspan="8" class="empty">私立を受ける生徒はいません。</td></tr>'}</tbody></table></div>`;
+  <div class="scroll"><table><thead><tr><th>組</th><th>番</th><th>氏名</th><th>学校</th><th>入試区分</th><th>受験方法</th><th>内申と目安</th><th>相談</th></tr></thead><tbody>${rows.map(({ a, s, so }) => `<tr class="go" tabindex="0" data-sid="${s.id}" data-aid="${a.id}"><td>${s.kumi}</td><td>${s.ban}</td><td>${esc(s.name)}</td><td>${esc(short(info(a).name))}</td><td>${esc(info(a).type)}</td><td>${esc(a.method || "")}</td><td>${mokuTag(a) || '<span class="tag">目安なし</span>'}</td><td>${so.length ? so.map((x) => `<span class="chip ${souCls(x.result)}">${md(x.date)} ${esc(x.result || "未")}</span>`).join("") : '<span class="chip due">記録なし</span>'}</td></tr>`).join("") || '<tr><td colspan="8" class="empty">私立を受ける生徒はいません。</td></tr>'}</tbody></table></div>`;
   $("#fc").onchange = (e) => {
     st.socls = e.target.value;
     keepSt();
@@ -10437,7 +10575,7 @@ function soudanPage() {
     soudanPage();
   };
   $("#pr").onclick = doPrint;
-  m.querySelectorAll("tr.go").forEach((e) => (e.onclick = () => go("student-" + e.dataset.sid)));
+  m.querySelectorAll("tr.go").forEach((e) => (e.onclick = () => goStudent(e)));
 }
 
 /* ---------- 受験台帳 ---------- */
@@ -10546,7 +10684,7 @@ function ledger() {
     draw.as = as;
     $("#tb").innerHTML =
       mlists() +
-      `<p class="note">${as.length}件(受験番号の未入力 ${as.filter((a) => !a.no && a.apply !== "取り下げ").length}件)</p><div class="scroll"><table class="ldg"><thead><tr><th>組-番</th><th>氏名</th><th>学校・入試区分</th><th>受験方法</th><th>受験日</th><th>受験番号</th><th>出願</th><th>結果</th><th>確認</th></tr></thead><tbody>${as
+      `<p class="note">${as.length}件(受験番号の未入力 ${as.filter((a) => !a.no && a.apply !== "取り下げ").length}件)</p><div class="scroll"><table class="ldg"><thead><tr><th>組-番</th><th>氏名</th><th>学校・入試区分</th><th>受験方法</th><th>受験日</th><th>受験番号</th><th>出願</th><th>結果</th><th>主事の確認</th></tr></thead><tbody>${as
         .map((a) => {
           const s = S(a.sid),
             i = info(a),
@@ -10556,7 +10694,7 @@ function ledger() {
      <td>${mInput(a, dis)}</td>
      <td><input type="date" data-k="exam" data-a="${a.id}" value="${esc(i.exam)}" ${dis} aria-label="受験日" style="width:8.9em;padding:3px 4px">${a.exam ? '<br><span class="tag">個別の日</span>' : ""}</td>
      <td><input data-k="no" data-a="${a.id}" value="${esc(a.no || "")}" ${dis} aria-label="受験番号" style="width:5.2em;padding:3px 5px" inputmode="numeric"></td>
-     <td><select data-k="apply" data-a="${a.id}" ${dis} aria-label="出願">${opt(APPLY, a.apply)}</select></td><td>${ed ? `<select data-k="result" data-a="${a.id}" aria-label="結果" style="${isDue(a) ? "border-color:var(--acc);border-width:2px" : ""}">${opt(RESULTS, a.result)}</select>` : chip(a, false)}${PASS.has(a.result) ? `<div style="margin-top:3px;display:flex;gap:4px;align-items:center;flex-wrap:wrap">${ed ? `<select data-k="proc" data-a="${a.id}" aria-label="手続き" style="padding:2px 4px;font-size:13px">${opt(PROCS, a.proc || "未手続き")}</select>` : `<span class="tag">${esc(a.proc || "")}</span>`}${dest(a.sid).aid === a.id ? '<span class="chip ok" style="font-size:13px">進路先</span>' : ed ? `<button type="button" class="sm" data-dst="${a.id}">進路先にする</button>` : ""}</div>` : ""}</td><td class="ckc">${ckS(a)}</td></tr>`;
+     <td><select data-k="apply" data-a="${a.id}" ${dis} aria-label="出願">${opt(APPLY, a.apply)}</select></td><td>${ed ? `<select data-k="result" data-a="${a.id}" aria-label="結果" style="${isDue(a) ? "border-color:var(--acc);border-width:2px" : ""}">${opt(RESULTS, a.result)}</select>` : chip(a, false)}${PASS.has(a.result) ? `<div style="margin-top:3px;display:flex;gap:4px;align-items:center;flex-wrap:wrap"><span class="tag">手続き</span>${ed ? `<select data-k="proc" data-a="${a.id}" aria-label="手続き" style="padding:2px 20px 2px 4px;font-size:13px;max-width:none">${opt(PROCS, a.proc || "未手続き")}</select>` : `<span class="tag">${esc(a.proc || "")}</span>`}${dest(a.sid).aid === a.id ? '<span class="chip ok" style="font-size:13px">進路先</span>' : ed ? `<button type="button" class="sm" data-dst="${a.id}">進路先にする</button>` : ""}</div>` : ""}</td><td class="ckc">${ckS(a)}</td></tr>`;
         })
         .join("")}</tbody></table></div>`;
     $("#tb")
@@ -10576,12 +10714,18 @@ function ledger() {
             if (e.dataset.k === "result") {
               if (!setAppField.dropped && a.result !== "未発表" && info(a).ann > today())
                 toast("発表日より前です。入力する受験を間違えていないか確かめてください。");
+              else if (passNext(a, "result")) toast(PASS_MSG);
               e.style.borderColor = "";
               e.style.borderWidth = "";
             }
             const c = e.closest("tr").querySelector(".ckc");
             if (c) c.innerHTML = ckS(a);
-            if (["result", "apply"].includes(e.dataset.k) || st.lflt) redrawLater(draw, e);
+            const nx = passNext(a, e.dataset.k);
+            if (["result", "apply"].includes(e.dataset.k) || st.lflt)
+              redrawLater(() => {
+                draw();
+                if (nx) flash(...["[data-k=proc][data-a", "[data-dst"].map((q) => $(`#tb ${q}="${a.id}"]`)));
+              }, e);
           }),
       );
     $("#tb")
@@ -11234,7 +11378,7 @@ function issues() {
         "点検",
         "単願が2件",
         s.id,
-        null,
+        tans[0].id,
         `単願(単願扱い)が${tans.length}件ある(${tans.map((a) => short(info(a).name)).join("、")})`,
       );
     const byD = {};
@@ -11248,7 +11392,7 @@ function issues() {
           "点検",
           "試験日の重なり",
           s.id,
-          null,
+          v[0].id,
           `${md(k)}に試験が${v.length}件重なっている(${v.map((a) => short(info(a).name)).join("、")})`,
         );
     });
@@ -11296,7 +11440,7 @@ function check() {
         .sort((a, b) => (a.sid && b.sid ? sortS(S(a.sid), S(b.sid)) : 0))
         .map(
           (x) =>
-            `<tr class="go" ${x.sid ? `data-sid="${x.sid}"` : 'data-m="1"'}><td style="white-space:nowrap">${x.sid ? esc(sName(S(x.sid))) : "学校マスタ"}</td><td>${esc(x.msg)}</td></tr>`,
+            `<tr class="go" tabindex="0" ${x.sid ? `data-sid="${x.sid}"${x.aid ? ` data-aid="${x.aid}"` : ""}` : 'data-m="1"'}><td style="white-space:nowrap">${x.sid ? esc(sName(S(x.sid))) : "学校マスタ"}</td><td>${esc(x.msg)}</td></tr>`,
         )
         .join("")}</tbody></table>`;
             })
@@ -11304,7 +11448,7 @@ function check() {
         : '<p class="empty" style="font-size:18px">見つかった問題はありません。</p>');
     $("#tb")
       .querySelectorAll("[data-sid]")
-      .forEach((e) => (e.onclick = () => go("student-" + e.dataset.sid)));
+      .forEach((e) => (e.onclick = () => goStudent(e)));
     $("#tb")
       .querySelectorAll("[data-m]")
       .forEach((e) => (e.onclick = () => go("master")));
@@ -11736,7 +11880,7 @@ function outputsPage() {
     ],
   ];
   m.innerHTML = `${printHd("印刷・出力の一覧")}<h1>印刷・出力の一覧</h1><p class="sub">このアプリから印刷したりExcelに出したりできるものを、使う場面ごとにまとめました。名前を押すとそのページに移ります。Excelに出すときは各ページの「Excel用に出力」を押します。</p>
-  ${G.map(([h, L]) => `<h2>${h}</h2><table class="stack"><thead><tr><th style="width:14em">出せるもの</th><th>何に使う</th><th style="width:12em">形</th></tr></thead><tbody>${L.map(([k, n, d, f]) => `<tr class="go" data-go="${k}"><td><a href="#${k}">${n}</a></td><td>${d}</td><td>${f}</td></tr>`).join("")}</tbody></table>`).join("")}`;
+  ${G.map(([h, L]) => `<h2>${h}</h2><table class="stack"><thead><tr><th style="width:14em">出せるもの</th><th>何に使う</th><th style="width:12em">形</th></tr></thead><tbody>${L.map(([k, n, d, f]) => `<tr class="go" tabindex="0" data-go="${k}"><td><a href="#${k}">${n}</a></td><td>${d}</td><td>${f}</td></tr>`).join("")}</tbody></table>`).join("")}`;
   m.querySelectorAll("[data-go]").forEach(
     (e) =>
       (e.onclick = (ev) => {
@@ -11779,14 +11923,14 @@ function bySchool() {
         .sort((x, y) => sortS(x.s, y.s))
         .map(
           ({ a, s }) =>
-            `<tr class="go" data-sid="${s.id}"><td>${s.kumi}</td><td>${s.ban}</td><td>${esc(s.name)}</td><td>${esc(a.method || "—")}</td><td>${esc(a.course || "")}</td><td>${esc(a.no || "")}</td><td>${chip(a, false)}</td><td>${PASS.has(a.result) ? esc(a.proc || "") : ""}</td></tr>`,
+            `<tr class="go" tabindex="0" data-sid="${s.id}" data-aid="${a.id}"><td>${s.kumi}</td><td>${s.ban}</td><td>${esc(s.name)}</td><td>${esc(a.method || "—")}</td><td>${esc(a.course || "")}</td><td>${esc(a.no || "")}</td><td>${chip(a, false)}</td><td>${PASS.has(a.result) ? esc(a.proc || "") : ""}</td></tr>`,
         )
         .join("")}</tbody></table></details>`;
           })
           .join("") || '<p class="empty">該当する受験はありません。</p>';
     $("#tb")
       .querySelectorAll("[data-sid]")
-      .forEach((e) => (e.onclick = () => go("student-" + e.dataset.sid)));
+      .forEach((e) => (e.onclick = () => goStudent(e)));
   };
   $("#fk").onchange = (e) => {
     st.skub = e.target.value;
@@ -11902,12 +12046,12 @@ function byDate() {
             dt,
             rs,
           ]) => `<div class="daygrp ${dt === t ? "today" : ""}"><span class="num">${md(dt)}</span><span>${dt === t ? "今日 ・ " : diff(dt, t) > 0 ? `${diff(dt, t)}日後 ・ ` : ""}${rs.length}人</span></div>
-     <table class="stack"><thead><tr><th>組</th><th>番</th><th>氏名</th><th>学校</th><th>入試区分</th><th>内容</th><th>結果</th>${st.dkind === "dead" ? "<th>手続き</th>" : ""}</tr></thead><tbody>${rs.map((r) => `<tr class="go" data-sid="${r.s.id}"><td>${r.s.kumi}</td><td>${r.s.ban}</td><td>${esc(r.s.name)}</td><td>${esc(r.i.name)}</td><td>${esc(r.i.type)}</td><td>${r.what}</td><td>${chip(r.a, false)}</td>${st.dkind === "dead" ? `<td class="${procDue(r.a) ? "alert" : ""}">${esc(r.a.proc || "")}</td>` : ""}</tr>`).join("")}</tbody></table>`,
+     <table class="stack"><thead><tr><th>組</th><th>番</th><th>氏名</th><th>学校</th><th>入試区分</th><th>内容</th><th>結果</th>${st.dkind === "dead" ? "<th>手続き</th>" : ""}</tr></thead><tbody>${rs.map((r) => `<tr class="go" tabindex="0" data-sid="${r.s.id}" data-aid="${r.a.id}"><td>${r.s.kumi}</td><td>${r.s.ban}</td><td>${esc(r.s.name)}</td><td>${esc(r.i.name)}</td><td>${esc(r.i.type)}</td><td>${r.what}</td><td>${chip(r.a, false)}</td>${st.dkind === "dead" ? `<td class="${procDue(r.a) ? "alert" : ""}">${esc(r.a.proc || "")}</td>` : ""}</tr>`).join("")}</tbody></table>`,
         )
         .join("") || '<p class="empty">この先の予定はありません。「過ぎた日も出す」で過去の分を見られます。</p>';
     $("#tb")
       .querySelectorAll("[data-sid]")
-      .forEach((e) => (e.onclick = () => go("student-" + e.dataset.sid)));
+      .forEach((e) => (e.onclick = () => goStudent(e)));
   };
   $("#fk").onchange = (e) => {
     st.dkind = e.target.value;
@@ -12072,7 +12216,7 @@ function chancePage() {
           .map((g) => {
             const P = g.recs.filter((x) => x.res === "合格"),
               r = (g.info?.ratio || []).find((z) => z.y === g.year) || g.info?.ratio?.[0];
-            return `<tr class="go" data-trk="${esc(g.key)}"><td><b>${esc(g.label)}</b>${g.own ? ' <span class="tag">自校の結果</span>' : ""}${g.info?.demo ? ' <span class="tag">※サンプル</span>' : ""}</td><td class="tag">${esc(g.year)}</td><td class="n">${g.recs.length}</td><td class="n">${P.length}</td><td class="n">${g.recs.length - P.length}</td><td class="n">${trMin(P, (x) => x.nt) ?? ""}</td><td class="n">${trMin(P, (x) => x["d" + g.k]) ?? ""}${trMin(P, (x) => x["d" + g.k]) != null ? `<span class="tag">(${g.k}科)</span>` : ""}</td><td class="n">${trRate(r)}</td><td class="n">${trAppsFor(g).length || ""}</td></tr>`;
+            return `<tr class="go" tabindex="0" data-trk="${esc(g.key)}"><td><b>${esc(g.label)}</b>${g.own ? ' <span class="tag">自校の結果</span>' : ""}${g.info?.demo ? ' <span class="tag">※サンプル</span>' : ""}</td><td class="tag">${esc(g.year)}</td><td class="n">${g.recs.length}</td><td class="n">${P.length}</td><td class="n">${g.recs.length - P.length}</td><td class="n">${trMin(P, (x) => x.nt) ?? ""}</td><td class="n">${trMin(P, (x) => x["d" + g.k]) ?? ""}${trMin(P, (x) => x["d" + g.k]) != null ? `<span class="tag">(${g.k}科)</span>` : ""}</td><td class="n">${trRate(r)}</td><td class="n">${trAppsFor(g).length || ""}</td></tr>`;
           })
           .join("")}</tbody></table></div><p class="note">行を押すと、合否分布図・倍率の推移・先輩の一覧・一緒に受けた学校が見られます。</p>`
       : '<p class="empty">まだありません。下の「データを取り込む」で、届いたExcelを選んでください。</p>'
@@ -12084,7 +12228,7 @@ function chancePage() {
       .map((s) => {
         const me = myChiku(s.id),
           as = appsOf(s.id).filter((a) => a.apply !== "取り下げ");
-        return `<tr class="go" data-sid="${s.id}"><td>${s.kumi}</td><td>${s.ban}</td><td>${esc(s.name)}</td><td class="n">${me.nt ?? "—"}${me.est ? '<span class="tag" title="3年の評定がまだないので、3年が2年と同じとした見込み">見込み</span>' : ""}</td><td class="n">${me.d5 ?? ""}</td><td class="n">${me.s5 ?? ""}</td><td>${as
+        return `<tr class="go" tabindex="0" data-sid="${s.id}"><td>${s.kumi}</td><td>${s.ban}</td><td>${esc(s.name)}</td><td class="n">${me.nt ?? "—"}${me.est ? '<span class="tag" title="3年の評定がまだないので、3年が2年と同じとした見込み">見込み</span>' : ""}</td><td class="n">${me.d5 ?? ""}</td><td class="n">${me.s5 ?? ""}</td><td>${as
           .map((a) => {
             const c = chance(s.id, info(a).name, a.course),
               g = trGroupFor(a, G);
@@ -12103,7 +12247,7 @@ function chancePage() {
       : ""
   }`;
   $("#pr").onclick = doPrint;
-  m.querySelectorAll("tr.go[data-sid]").forEach((e) => (e.onclick = () => go("student-" + e.dataset.sid)));
+  m.querySelectorAll("tr.go[data-sid]").forEach((e) => (e.onclick = () => goStudent(e)));
   m.querySelectorAll("[data-trk]").forEach(
     (e) =>
       (e.onclick = (ev) => {
@@ -12338,7 +12482,7 @@ function trSchoolPage(g) {
       ? `<div class="scroll"><table><thead><tr><th>★</th><th>組</th><th>番</th><th>氏名</th><th>入試区分</th><th class="n">内申</th><th class="n">${trAxLbl(k, ax)}<br>(平均)</th><th>近い先輩の合否</th><th>内申の目安</th></tr></thead><tbody>${marks
           .map(
             (o) =>
-              `<tr class="go" data-sid="${o.s.id}"><td><b style="color:var(--acc)">★${o.no}</b></td><td>${o.s.kumi}</td><td>${o.s.ban}</td><td>${esc(o.s.name)}</td><td class="tag">${esc(o.a.course || "")} ${esc(info(o.a).type || "")}</td><td class="n">${o.y ?? "—"}${o.me.est ? '<span class="tag">見込み</span>' : ""}</td><td class="n">${o.x ?? "—"}${o.sub ? '<span class="tag">5科で代用</span>' : ""}</td><td class="tag">${esc(chanceText(chance(o.s.id, info(o.a).name, o.a.course)))}</td><td>${mokuTag(o.a)}</td></tr>`,
+              `<tr class="go" tabindex="0" data-sid="${o.s.id}" data-aid="${o.a.id}"><td><b style="color:var(--acc)">★${o.no}</b></td><td>${o.s.kumi}</td><td>${o.s.ban}</td><td>${esc(o.s.name)}</td><td class="tag">${esc(o.a.course || "")} ${esc(info(o.a).type || "")}</td><td class="n">${o.y ?? "—"}${o.me.est ? '<span class="tag">見込み</span>' : ""}</td><td class="n">${o.x ?? "—"}${o.sub ? '<span class="tag">5科で代用</span>' : ""}</td><td class="tag">${esc(chanceText(chance(o.s.id, info(o.a).name, o.a.course)))}</td><td>${mokuTag(o.a)}</td></tr>`,
           )
           .join("")}</tbody></table></div>`
       : '<p class="empty">今年この学校・学科を受ける生徒は、受験台帳にまだいません。</p>'
@@ -12389,7 +12533,7 @@ function trSchoolPage(g) {
     chancePage();
   };
   $("#pr").onclick = doPrint;
-  m.querySelectorAll("tr.go[data-sid]").forEach((e) => (e.onclick = () => go("student-" + e.dataset.sid)));
+  m.querySelectorAll("tr.go[data-sid]").forEach((e) => (e.onclick = () => goStudent(e)));
   if (!ok) return;
   $("#tax").onchange = (e) => {
     D.cfg.trackAxis = e.target.value;
@@ -13069,8 +13213,13 @@ function restoreApp(x) {
 }
 
 /* ---------- このアプリについて(更新履歴・ライセンス) ---------- */
-const APP_VER = "1.20";
+const APP_VER = "1.21";
 const CHANGES = [
+  [
+    "1.21",
+    "2026-12-25",
+    "説明書がなくても使えるように、操作を見直した。(1) 押せる行の右に「›」を出し、Tabキーと Enter でも開けるようにした。(2) 点検やホームの一覧の行を押すと、生徒のページのその受験の行に着く。(3) ホームの「これから7日の試験」「これから7日の発表」を押すと、その学校だけの受験台帳が開く。(4) 合格を入れたら、続けて手続きと進路先を入れることを知らせる。受験台帳の「未」を進路指導主事が押すと「確認待ち」に移る。(5) 受験の追加を短くした。入試区分を選ぶと受験方法も入る。受験番号などは、たたんだ中にある。",
+  ],
   [
     "1.20",
     "2026-12-23",
