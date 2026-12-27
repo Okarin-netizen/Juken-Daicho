@@ -2252,6 +2252,42 @@ dialog {
     display: none;
   }
 }
+/* 入力の窓: 題を大きくし、削除は保存から離して左端に置く */
+dialog .hd {
+  font-size: 18px;
+}
+dialog .bd > p:first-child {
+  margin-top: 0;
+}
+dialog .ft:has(.pri) > button.warn {
+  order: -1;
+  margin-right: auto;
+}
+/* 注意の囲みは塗りだけにし、文字は読みやすい濃い色にする */
+.warnbox {
+  border: 0;
+  background: light-dark(#ffeedd, #40291a);
+  color: var(--ink);
+  line-height: 1.75;
+}
+.warnbox b {
+  color: var(--acc);
+}
+/* 直せない人には、表の中の入力欄を枠のない文字で見せる */
+.ldg :is(input, select):not([type="checkbox"]):disabled,
+.stu :is(input, select):not([type="checkbox"]):disabled {
+  appearance: none;
+  border-color: transparent !important;
+  background: none;
+  color: inherit;
+  opacity: 1;
+  padding-inline: 0 !important;
+  cursor: default;
+}
+.grid2 label:has(> input[type="checkbox"]) {
+  flex-direction: row !important;
+  align-items: center;
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -6380,7 +6416,8 @@ const errList = (errs, max) =>
 const kpiBox = (n, label, hot) =>
   `<div class="kpi${hot ? " hot" : ""}${n === 0 ? " z" : ""}"><div class="v">${n}</div><div class="l">${label}</div></div>`;
 const sName = (s) => `${s.kumi}組${s.ban}番 ${s.name}`;
-function chip(a, withName = true) {
+/* 受験の状態の札。withDest が false なら、進路先に決めた受験でも合否を出す(進路先の札を別に出す所で使う) */
+function chip(a, withName = true, withDest = true) {
   const i = info(a);
   let c = "",
     t = a.result;
@@ -6395,8 +6432,8 @@ function chip(a, withName = true) {
     t = "取り下げ";
   }
   const d = dest(a.sid);
-  const isDest = d.cat === "進学" && d.aid === a.id;
-  return `<span class="chip ${isDest ? "dest" : c}" title="${esc(i.name + " " + i.type)}">${withName ? esc(short(i.name)) + " " : ""}${esc(isDest ? "進学先" : t)}</span>`;
+  const isDest = withDest && d.cat === "進学" && d.aid === a.id;
+  return `<span class="chip ${isDest ? "dest" : c}" title="${esc(i.name + " " + i.type)}">${withName ? esc(short(i.name)) + " " : ""}${esc(isDest ? "進路先" : t)}</span>`;
 }
 const short = (n) =>
   n
@@ -6424,11 +6461,12 @@ function consDlg(a, after) {
     cb = 'style="min-height:0;width:24px;height:24px"';
   ask(
     `受験上の配慮 ${S(a.sid).name}・${short(i.name)} ${i.type}`,
-    `<p class="note">別室での受験や試験時間の延長など、受験のときに願い出る配慮を記録します。埼玉県の公立高校(令和9年度実施要項 第14): 障害による配慮は、志願者と保護者が「学力検査等の際配慮を要する措置についての願」(様式15)をできるだけ出願の1週間前までに中学校長へ出し、中学校長が副申(様式16)を添えて志願先高校に出向き、説明・提出します。そのあと高校と協議し、配慮できる措置は中学校長を通じて通知されます。怪我や病気等は、中学校長が様式17を整えて高校に出向きます。私立は各校の募集要項で確かめてください。</p>
+    `<p class="note">別室での受験や試験時間の延長など、受験のときに願い出る配慮を記録します。</p>
   <label style="display:flex;gap:8px;align-items:center;font-weight:700"><input type="checkbox" id="cn" ${c.need ? "checked" : ""} ${dis} ${cb}> 配慮を願い出る</label>
   <fieldset style="border:1px solid var(--line);border-radius:8px;margin:10px 0"><legend>配慮の内容</legend>${items.map((x) => `<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-ci="${esc(x)}" ${it.has(x) ? "checked" : ""} ${dis} ${cb}> ${esc(x)}</label>`).join("")}</fieldset>
   <div class="grid2"><label style="grid-column:1/-1">配慮の種類<select id="ck" ${dis}>${opt(CONS_KIND, c.kind || (isPub(i.c) ? CONS_KIND[0] : CONS_KIND[2]))}</select></label><label>手続きの状況<select id="cs" ${dis}>${opt([...new Set([...CONS_ST, c.st || "未申請"])], c.st || "未申請")}</select></label><label>状況が進んだ日<input type="date" id="cd" value="${esc(c.date || "")}" ${dis}></label></div>
-  <label>メモ(具体的な内容、高校とのやりとりなど)<textarea id="cm" ${dis}>${esc(c.memo || "")}</textarea></label>`,
+  <label>メモ(具体的な内容、高校とのやりとりなど)<textarea id="cm" ${dis}>${esc(c.memo || "")}</textarea></label>
+  <details class="howto"><summary>手続きの決まり(様式と提出の順番)</summary><p>埼玉県の公立高校(令和9年度実施要項 第14): 障害による配慮は、志願者と保護者が「学力検査等の際配慮を要する措置についての願」(様式15)をできるだけ出願の1週間前までに中学校長へ出し、中学校長が副申(様式16)を添えて志願先高校に出向き、説明・提出します。そのあと高校と協議し、配慮できる措置は中学校長を通じて通知されます。怪我や病気等は、中学校長が様式17を整えて高校に出向きます。私立は各校の募集要項で確かめてください。</p></details>`,
     ed
       ? [
           [
@@ -6656,7 +6694,7 @@ const passNext = (a, k) => k === "result" && PASS.has(a.result) && dest(a.sid).a
 /* 合格の行の「進路先にする」(もう進路先なら「進路先」の札)。受験台帳と生徒のページで使う */
 const dstBtn = (a, ed) =>
   dest(a.sid).aid === a.id
-    ? '<span class="chip ok" style="font-size:13px">進路先</span>'
+    ? '<span class="chip dest">進路先</span>'
     : ed
       ? `<button type="button" class="sm" data-dst="${a.id}">進路先にする</button>`
       : "";
@@ -11026,7 +11064,7 @@ function ledgerRow(a, band) {
      <td>${mInput(a, dis)}</td>
      <td><input type="date" data-k="exam" data-a="${a.id}" value="${esc(i.exam)}" ${dis} aria-label="受験日" style="width:8.9em;padding:3px 4px">${a.exam ? '<br><span class="tag">個別の日</span>' : ""}</td>
      <td><input data-k="no" data-a="${a.id}" value="${esc(a.no || "")}" ${dis} aria-label="受験番号" style="width:5.2em;padding:3px 5px" inputmode="numeric"></td>
-     <td><select data-k="apply" data-a="${a.id}" ${dis} aria-label="出願">${opt(APPLY, a.apply)}</select></td><td>${ed ? `<select data-k="result" data-a="${a.id}" aria-label="結果" style="${isDue(a) ? "border-color:var(--acc);border-width:2px" : ""}">${opt(RESULTS, a.result)}</select>` : chip(a, false)}${PASS.has(a.result) ? `<div style="margin-top:3px;display:flex;gap:4px;align-items:center;flex-wrap:wrap" class="proc"><span class="tag">手続き</span>${ed ? `<select data-k="proc" data-a="${a.id}" aria-label="手続き" style="padding:2px 20px 2px 4px;font-size:13px;max-width:none">${opt(PROCS, a.proc || "未手続き")}</select>` : `<span class="tag">${esc(a.proc || "")}</span>`}${dstBtn(a, ed)}</div>` : ""}</td><td class="ckc">${ckS(a)}</td></tr>`;
+     <td><select data-k="apply" data-a="${a.id}" ${dis} aria-label="出願">${opt(APPLY, a.apply)}</select></td><td>${ed ? `<select data-k="result" data-a="${a.id}" aria-label="結果" style="${isDue(a) ? "border-color:var(--acc);border-width:2px" : ""}">${opt(RESULTS, a.result)}</select>` : chip(a, false, false)}${PASS.has(a.result) ? `<div style="margin-top:3px;display:flex;gap:4px;align-items:center;flex-wrap:wrap" class="proc"><span class="tag">手続き</span>${ed ? `<select data-k="proc" data-a="${a.id}" aria-label="手続き" style="padding:2px 20px 2px 4px;font-size:13px;max-width:none">${opt(PROCS, a.proc || "未手続き")}</select>` : `<span class="tag">${esc(a.proc || "")}</span>`}${dstBtn(a, ed)}</div>` : ""}</td><td class="ckc">${ckS(a)}</td></tr>`;
 }
 function editLedger(e, draw) {
   const a = appOf(e.dataset.a);
