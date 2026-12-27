@@ -96,7 +96,7 @@ input[type="checkbox"] {
 }
 .ldg .ckc {
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 14px;
   padding-right: 2px;
 }
 .ldg td:first-child,
@@ -225,7 +225,7 @@ header.top .sp {
   flex: 1;
 }
 header.top label {
-  font-size: 13px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -250,7 +250,7 @@ header.top button {
 .demo {
   background: var(--sea);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
   padding: 4px 18px;
 }
 .wrap {
@@ -265,7 +265,7 @@ nav.side {
 }
 nav.side h3 {
   margin: 16px 10px 4px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
   font-weight: 700;
 }
@@ -329,7 +329,7 @@ nav.side a.on {
   font-weight: 700;
 }
 nav.side a .cnt {
-  font-size: 13px;
+  font-size: 14px;
   background: var(--acc);
   color: #fff;
   border-radius: 10px;
@@ -339,7 +339,7 @@ nav.side .later {
   display: block;
   padding: 6px 10px;
   color: var(--mut);
-  font-size: 13px;
+  font-size: 14px;
 }
 main {
   padding: 20px clamp(14px, 3vw, 32px) 60px;
@@ -384,7 +384,7 @@ td {
   vertical-align: top;
 }
 th {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
   font-weight: 700;
   background: var(--sea2);
@@ -403,7 +403,7 @@ th.n {
 }
 .chip {
   display: inline-block;
-  font-size: 13px;
+  font-size: 14px;
   padding: 1px 8px;
   border-radius: 12px;
   border: 1px solid var(--line);
@@ -430,7 +430,7 @@ th.n {
   border-color: var(--br);
 }
 .tag {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
 }
 .alert {
@@ -507,7 +507,7 @@ th.n {
 .grid2 label {
   display: flex;
   flex-direction: column;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
   gap: 3px;
 }
@@ -523,7 +523,7 @@ th.n {
   font-size: 14px;
 }
 .note {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
 }
 dialog {
@@ -799,7 +799,7 @@ textarea {
 }
 @media (max-width: 600px) {
   table {
-    font-size: 13px;
+    font-size: 14px;
   }
   .stack thead {
     display: none;
@@ -976,7 +976,7 @@ dialog.rp {
   font-size: 20px;
 }
 .rp-b span {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
 }
 .rp-t .rp-b {
@@ -1021,7 +1021,7 @@ dialog.rp {
 }
 .ml-b .ml-k {
   margin-top: auto;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
 }
 .ml-b.real {
@@ -1044,7 +1044,7 @@ dialog.rp {
   margin-top: 10px;
 }
 .modeTag {
-  font-size: 13px;
+  font-size: 14px;
   padding: 1px 8px;
   border-radius: 2px;
   font-weight: 700;
@@ -1382,7 +1382,7 @@ td + td {
   border-radius: 50%;
   color: var(--acc);
   font:
-    700 13px/1 "BIZ UDPMincho",
+    700 14px/1 "BIZ UDPMincho",
     "Yu Mincho",
     serif;
   transform: rotate(-8deg);
@@ -1394,7 +1394,7 @@ td + td {
   transform: none;
   font-weight: 400;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
 }
 .hk {
   display: inline-flex;
@@ -1424,7 +1424,7 @@ header.top {
 .demo button.sm {
   min-height: 26px;
   padding: 0 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 main {
   padding-top: 14px;
@@ -1529,7 +1529,7 @@ nav.side a.on {
   order: 0;
   flex: 0 0 100%;
   padding: 10px 4px 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
 }
 .kpis.home .kpi.z {
@@ -1566,7 +1566,7 @@ nav.side a.on {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
   line-height: 1.35;
 }
@@ -2309,7 +2309,7 @@ nav.side .navbig {
     max-width: 14em;
   }
   nav.side .navbig {
-    font-size: 13px;
+    font-size: 14px;
     letter-spacing: 0;
     white-space: nowrap;
   }
@@ -2403,19 +2403,152 @@ nav.side .navbig {
     vertical-align: middle;
   }
 }
+/* 版1.25 生徒のページの受験: 上の行に学校と入力欄、下の行に進み具合・注意と目安・できること */
+.stu tr[data-aid] > td {
+  border-bottom: 0;
+  padding-top: 12px;
+}
+.stu td > b {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.appsub button {
+  white-space: nowrap;
+}
+.stu tr.sub > td {
+  padding: 2px 5px 14px;
+  position: static;
+}
+.appsub {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 224px;
+  gap: 6px 20px;
+  align-items: baseline;
+}
+.appsub dl {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  margin: 0;
+}
+.appsub dt {
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+}
+.appsub dd,
+.appsub > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  margin: 0;
+}
+tr.flash + tr.sub td {
+  animation: flash 2.4s ease-out;
+}
+/* 説明の文は1行40字ほどで折り返す */
+main p,
+main li,
+details.howto p,
+.todo-i p,
+.chk .msg {
+  max-width: 40em;
+}
+main .warnbox {
+  padding-right: max(12px, calc(100% - 42em));
+  text-wrap: pretty;
+}
+/* 左メニュー: 見出しと項目の文字の左端をそろえる */
+.wrap {
+  grid-template-columns: clamp(196px, 15vw, 210px) minmax(0, 1fr);
+}
+nav.side .navbig {
+  margin-inline: 10px 0;
+  padding-left: 12px;
+}
+nav.side h3 {
+  margin-inline: 22px 0;
+}
+nav.side details.more summary {
+  padding-inline: 22px 0;
+}
+/* 点検の表は、種類が違っても列の位置を同じにする */
+.chk {
+  table-layout: fixed;
+}
+.chk th:first-child {
+  width: 13em;
+}
+@media screen and (min-width: 821px) and (max-width: 1240px) {
+  .wrap {
+    grid-template-columns: 188px minmax(0, 1fr);
+  }
+  nav.side a {
+    padding-right: 4px;
+  }
+  header.top {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  #role {
+    max-width: 14.2em;
+  }
+  .appsub {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 122px;
+    gap: 6px 12px;
+  }
+  .appsub dl {
+    gap: 8px;
+  }
+  main .scroll :is(th, td) {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 820px) {
+  .wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* 表を横に送っても、補足は画面の幅に収めて読めるようにする */
+  .appsub {
+    grid-template-columns: minmax(0, 1fr);
+    position: sticky;
+    left: 5px;
+    width: calc(100vw - 52px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  tr.flash + tr.sub td {
+    animation: none;
+    background-color: var(--sea);
+  }
+}
+@media print {
+  main p,
+  main li,
+  .chk .msg {
+    max-width: none;
+  }
+  main .warnbox {
+    padding-right: 12px;
+  }
+  .stu tr[data-aid] {
+    break-after: avoid;
+  }
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <div id="topbar">
 <header class="top">
-  <b>受験台帳</b><span id="modeTag" class="modeTag" hidden></span><span id="yearLbl" style="font-size:13px;color:#bfe3ee"></span>
+  <b>受験台帳</b><span id="modeTag" class="modeTag" hidden></span><span id="yearLbl" style="font-size:14px;color:#bfe3ee"></span>
   <span class="sp"></span>
   <label><span id="roleL">立場</span> <select id="role"></select></label>
   <label>今日の日付 <input type="date" id="today"></label>
   <button id="dataBtn" type="button">データ</button>
   <button id="modeBtn" type="button" title="本番モードと練習モードを切り替えます">入口へ</button>
-  <span id="saveSt" style="font-size:13px;color:#bfe3ee"></span>
+  <span id="saveSt" style="font-size:14px;color:#bfe3ee"></span>
 </header>
 <div class="demo" id="fileBar" style="display:none;background:#fde3c4;color:#5a3300"></div>
 <div class="demo" id="demoBar" style="display:none"><span><b>練習モード</b>です。生徒も高校も架空で、ここでの入力は本番の台帳と混ざりません。</span><button type="button" class="sm" id="realBar">本番モードへ</button></div>
@@ -6648,7 +6781,7 @@ const CONS_DEF = [
   CONS_EARLY = new Set(["未申請", "措置願を受け取った"]);
 const consTag = (a) =>
   a.cons?.need
-    ? `<span class="chip ${CONS_EARLY.has(a.cons.st || "未申請") ? "due" : a.cons.st === "認められなかった" ? "ng" : "ok"}" style="font-size:13px">配慮 ${esc(a.cons.st || "未申請")}</span>`
+    ? `<span class="chip ${CONS_EARLY.has(a.cons.st || "未申請") ? "due" : a.cons.st === "認められなかった" ? "ng" : "ok"}" style="font-size:14px">配慮 ${esc(a.cons.st || "未申請")}</span>`
     : "";
 
 /* ---------- 受験の項目を書き換える ---------- */
@@ -7155,7 +7288,7 @@ const setupSteps = () => [
 const setupOpen = () => D.real && canMaster() && !setupSteps().every((x) => x[0]);
 function setupBox() {
   const S0 = setupSteps();
-  return `<div class="box" style="margin-bottom:12px"><b>はじめの準備</b>(上から順に。全部すむと、この枠は消えます)<ol style="margin:6px 0 0 1.2em;padding:0;line-height:1.9">${S0.map(([d, l, h, b, k]) => `<li>${d ? '<span class="chip ok" style="font-size:13px">済み</span> ' : ""}${l} ${h ? `<a href="${h}">${b}へ</a>` : `<button type="button" class="sm" data-setup="data">${b}</button>`}${k && !d ? ` <button type="button" class="sm" data-okk="${k}">確かめた</button>` : ""}</li>`).join("")}</ol><p class="note" style="margin:6px 0 0">ほかの先生には、このページのURL(${APP_URL})と「受験台帳.json」の場所を伝えてください。ページを開いて「本番モード」→「共有フォルダの台帳を開く」と進み、「受験台帳.json」と自分の名前を選びます。名前を選ぶのは入力できる範囲を分けるためで、パスワードの代わりにはなりません。</p></div>`;
+  return `<div class="box" style="margin-bottom:12px"><b>はじめの準備</b>(上から順に。全部すむと、この枠は消えます)<ol style="margin:6px 0 0 1.2em;padding:0;line-height:1.9">${S0.map(([d, l, h, b, k]) => `<li>${d ? '<span class="chip ok" style="font-size:14px">済み</span> ' : ""}${l} ${h ? `<a href="${h}">${b}へ</a>` : `<button type="button" class="sm" data-setup="data">${b}</button>`}${k && !d ? ` <button type="button" class="sm" data-okk="${k}">確かめた</button>` : ""}</li>`).join("")}</ol><p class="note" style="margin:6px 0 0">ほかの先生には、このページのURL(${APP_URL})と「受験台帳.json」の場所を伝えてください。ページを開いて「本番モード」→「共有フォルダの台帳を開く」と進み、「受験台帳.json」と自分の名前を選びます。名前を選ぶのは入力できる範囲を分けるためで、パスワードの代わりにはなりません。</p></div>`;
 }
 function bindSetup(m) {
   m.querySelectorAll("[data-setup]").forEach((e) => (e.onclick = dataDlg));
@@ -7180,7 +7313,7 @@ function nextBar(p) {
       : `次は「${esc(nx[3])}」: ${esc(nx[1])} ${nx[2] ? `<a class="btnlink" href="${nx[2]}">${esc(nx[3])}へ</a>` : '<button type="button" class="sm" data-setup="data">データ</button>'}`;
   const here = cs
     ? cs[0]
-      ? '<span class="chip ok" style="font-size:13px">このページは済み</span>'
+      ? '<span class="chip ok" style="font-size:14px">このページは済み</span>'
       : `このページですること: ${esc(cs[1])}${cs[4] ? ` <button type="button" class="sm" data-okk="${cs[4]}">確かめた</button>` : ""}`
     : "";
   const b = document.createElement("div");
@@ -9777,20 +9910,32 @@ function appProgress(a) {
   else if (sd.sent) doc = "発送済み " + md(sd.sent);
   return `<span class="tag">${step}${needSend(a) ? ` ・ <a href="#send">調査書 ${doc}</a>` : ""}</span>`;
 }
-/* 受験の行の補足: 主事の確認、受験上の配慮、志願先変更、自己評価資料、内申の目安 */
-const appMarks = (a, i, ed) =>
-  `${chkTag(a)}${canMaster() && needChk(a) ? ` <button type="button" class="sm" data-ok="${a.id}">確認済みにする</button>` : ""}<br>${ed || a.cons ? `<button type="button" class="sm" data-cons="${a.id}" style="margin-top:4px">受験上の配慮${a.cons?.need ? "" : "…"}</button> ` : ""}${consTag(a)}${a.changedFrom ? ' <span class="tag">志願先変更で追加</span>' : ""}${a.chgTo ? ' <span class="tag">志願先変更で取り下げ</span>' : ""}${isPub(i.c) ? ` <span class="tag${a.selfDoc ? "" : " alert"}">自己評価資料 ${a.selfDoc ? "提出 " + md(a.selfDoc) : "未提出"}</span>` : ""}${isPri(i.c) ? " " + mokuTag(a) : ""}${ed && isPub(i.c) && !isDropped(a) && !PASS.has(a.result) ? ` <button type="button" class="sm" data-chg="${a.id}">志願先変更…</button>` : ""}`;
+/* 受験の行の下に出す補足。進み具合(出願・調査書・主事の確認)、注意・目安(配慮・自己評価資料・内申)、できることの3つに分ける */
+const appChecked = (a) =>
+  `${chkTag(a)}${canMaster() && needChk(a) ? ` <button type="button" class="sm" data-ok="${a.id}">確認済みにする</button>` : ""}`;
+const appNotes = (a, i) =>
+  [
+    isPri(i.c) ? mokuTag(a) : "",
+    isPub(i.c)
+      ? `<span class="tag${a.selfDoc ? "" : " alert"}">自己評価資料 ${a.selfDoc ? "提出 " + md(a.selfDoc) : "未提出"}</span>`
+      : "",
+    consTag(a),
+    a.changedFrom ? '<span class="tag">志願先変更で追加</span>' : "",
+    a.chgTo ? '<span class="tag">志願先変更で取り下げ</span>' : "",
+  ]
+    .filter(Boolean)
+    .join("");
+const appActs = (a, i, ed) =>
+  `${ed || a.cons ? `<button type="button" class="sm" data-cons="${a.id}">受験上の配慮${a.cons?.need ? "" : "…"}</button>` : ""}${ed && isPub(i.c) && !isDropped(a) && !PASS.has(a.result) ? `<button type="button" class="sm" data-chg="${a.id}">志願先変更…</button>` : ""}`;
 function studentAppRow(a, ed) {
   const dis = ed ? "" : "disabled",
     i = info(a);
 
-  return `<tr data-aid="${a.id}"><td style="min-width:12em"><b>${esc(i.name)}</b>${ed ? ` <button type="button" class="sm" data-edit="${a.id}" style="white-space:nowrap;min-height:28px;padding:0 8px">編集</button>` : ""}<span class="tag" style="display:block;color:var(--ink)">${esc(i.type)}</span>${a.course ? `<span class="tag ell" style="max-width:16em" title="${esc(a.course)}">${esc(a.course)}</span>` : ""}
-   <br>${appProgress(a)}
-   <br>${appMarks(a, i, ed)}</td><td>${mInput(a, dis)}</td><td><input type="date" data-k="exam" data-a="${a.id}" value="${esc(i.exam)}" ${dis} aria-label="受験日" style="width:9.4em;font-size:14px;padding:3px 2px">${a.exam ? ' <span class="tag">個別</span>' : ""}${i.h.intv ? `<br><span class="tag">面接 ${md(i.h.intv)}</span>` : ""}</td><td><input data-k="no" data-a="${a.id}" value="${esc(a.no || "")}" ${dis} aria-label="受験番号" style="width:5.2em;padding:3px 5px" inputmode="numeric"></td>
+  return `<tr data-aid="${a.id}"><td style="min-width:12em"><b>${esc(i.name)}</b>${ed ? ` <button type="button" class="sm" data-edit="${a.id}" style="white-space:nowrap;min-height:28px;padding:0 8px">編集</button>` : ""}<span class="tag ell" style="max-width:20em" title="${esc(i.type + (a.course ? " ・ " + a.course : ""))}">${esc(i.type)}${a.course ? " ・ " + esc(a.course) : ""}</span></td><td>${mInput(a, dis)}</td><td><input type="date" data-k="exam" data-a="${a.id}" value="${esc(i.exam)}" ${dis} aria-label="受験日" style="width:9.4em;font-size:14px;padding:3px 2px">${a.exam ? ' <span class="tag">個別</span>' : ""}${i.h.intv ? `<br><span class="tag">面接 ${md(i.h.intv)}</span>` : ""}</td><td><input data-k="no" data-a="${a.id}" value="${esc(a.no || "")}" ${dis} aria-label="受験番号" style="width:5.2em;padding:3px 5px" inputmode="numeric"></td>
   <td><select data-k="apply" data-a="${a.id}" ${dis} aria-label="出願">${opt(APPLY, a.apply)}</select></td>
   <td><select data-k="result" data-a="${a.id}" ${dis} aria-label="結果" style="${isDue(a) ? "border-color:var(--acc);border-width:2px" : ""}">${opt(RESULTS, a.result)}</select><br><span class="tag">発表 ${md(i.ann) || "—"}</span></td>
   <td>${PASS.has(a.result) ? `<select data-k="proc" data-a="${a.id}" ${dis} aria-label="手続き">${opt(PROCS, a.proc)}</select><br><span class="tag${procDue(a) ? " alert" : ""}">締切 ${md(i.dead) || "—"}</span><span class="noprint"><br>${dstBtn(a, ed)}</span>` : '<span class="tag">—</span>'}</td>
-  </tr>`;
+  </tr><tr class="sub"><td colspan="7"><div class="appsub"><dl><dt>進み具合</dt><dd>${appProgress(a)}${appChecked(a)}</dd></dl><dl><dt>注意・目安</dt><dd>${appNotes(a, i) || '<span class="tag">なし</span>'}</dd></dl><div class="noprint">${appActs(a, i, ed)}</div></div></td></tr>`;
 }
 /* 進路先の枠 */
 function destBox(id, passed, ed) {
@@ -9805,7 +9950,7 @@ function destBox(id, passed, ed) {
    <label>メモ<input id="dnote" value="${esc(d.note || "")}" ${dis} placeholder="就職先など"></label>
   </div>${d.cat === "進学" && !passed.length ? '<p class="note alert">合格した受験がまだないため、進学先を選べません。</p>' : ""}
   ${passed.length > 1 && d.cat === "進学" ? '<p class="note">合格が複数あっても、進路先に選べるのは1件だけです。</p>' : ""}
-  ${d.cat !== "未定" ? `<p style="margin:8px 0 0">${destNeedChk(id) ? '<span class="chip due" style="font-size:13px">未確認</span>' : `<span class="tag">✓確認済み ${esc(d.chk?.by || "")} ${esc(d.chk?.at || "")}</span>`}${canMaster() && destNeedChk(id) ? ' <button type="button" class="sm" id="dok">確認済みにする</button>' : ""}</p>` : ""}</div>`;
+  ${d.cat !== "未定" ? `<p style="margin:8px 0 0">${destNeedChk(id) ? '<span class="chip due" style="font-size:14px">未確認</span>' : `<span class="tag">✓確認済み ${esc(d.chk?.by || "")} ${esc(d.chk?.at || "")}</span>`}${canMaster() && destNeedChk(id) ? ' <button type="button" class="sm" id="dok">確認済みにする</button>' : ""}</p>` : ""}</div>`;
 }
 function bindStudent(m, s, passed) {
   const id = s.id,
@@ -10495,7 +10640,7 @@ function gradeBlock(s, ed) {
   const C = [1, 2, 3].map(col);
   const n = naishin(s.id);
   return `<h2>評定(内申点)</h2>
-  <div class="scroll"><table class="gtbl"><thead><tr><th>教科</th>${[1, 2, 3].map((y, i) => `<th>${y}年 <select data-gt="${y}" aria-label="${y}年の学期" style="min-height:30px;padding:0 4px;font-size:13px">${opt(termsFor(y), C[i].t)}</select></th>`).join("")}</tr></thead><tbody>
+  <div class="scroll"><table class="gtbl"><thead><tr><th>教科</th>${[1, 2, 3].map((y, i) => `<th>${y}年 <select data-gt="${y}" aria-label="${y}年の学期" style="min-height:30px;padding:0 4px;font-size:14px">${opt(termsFor(y), C[i].t)}</select></th>`).join("")}</tr></thead><tbody>
   ${SUBJ.map((sb, j) => `<tr><td>${sb}</td>${[1, 2, 3].map((y, i) => `<td><input class="gin" data-g="${s.id}|${y}|${C[i].t}|${j}" value="${C[i].v[j] ?? ""}" ${ed ? "" : "disabled"} inputmode="numeric" maxlength="1" aria-label="${y}年${esc(C[i].t)} ${sb}"></td>`).join("")}</tr>`).join("")}
   <tr class="gsum"><td>合計(45)</td>${C.map((c) => `<td>${gSum(c.v) ?? '<span class="tag">未完</span>'}</td>`).join("")}</tr></tbody></table></div>
   <p class="note">学期を選んで、1〜5を入れます。</p><details class="note"><summary>くわしく(持ち点に使う学期)</summary>1・2年は学年末(なければ入力済みの一番新しい学期)を、3年は「調査書用」(なければ一番新しい学期)を持ち点に使います。県の実施要項では、3年の評定は1学期と2学期の成績で判定します(2学期制は前期に後期をできるだけ加える)。確定したら3年の「調査書用」に入れてください。上の学期の切り替えは入力する学期を選ぶためのものです。</details>
@@ -11183,7 +11328,7 @@ function ledgerRow(a, band) {
      <td>${mInput(a, dis)}</td>
      <td><input type="date" data-k="exam" data-a="${a.id}" value="${esc(i.exam)}" ${dis} aria-label="受験日" style="width:8.9em;padding:3px 4px">${a.exam ? '<br><span class="tag">個別の日</span>' : ""}</td>
      <td><input data-k="no" data-a="${a.id}" value="${esc(a.no || "")}" ${dis} aria-label="受験番号" style="width:5.2em;padding:3px 5px" inputmode="numeric"></td>
-     <td><select data-k="apply" data-a="${a.id}" ${dis} aria-label="出願">${opt(APPLY, a.apply)}</select></td><td>${ed ? `<select data-k="result" data-a="${a.id}" aria-label="結果" style="${isDue(a) ? "border-color:var(--acc);border-width:2px" : ""}">${opt(RESULTS, a.result)}</select>` : chip(a, false, false)}${PASS.has(a.result) ? `<div style="margin-top:3px;display:flex;gap:4px;align-items:center;flex-wrap:wrap" class="proc"><span class="tag">手続き</span>${ed ? `<select data-k="proc" data-a="${a.id}" aria-label="手続き" style="padding:2px 20px 2px 4px;font-size:13px;max-width:none">${opt(PROCS, a.proc || "未手続き")}</select>` : `<span class="tag">${esc(a.proc || "")}</span>`}${dstBtn(a, ed)}</div>` : ""}</td><td class="ckc">${ckS(a)}</td></tr>`;
+     <td><select data-k="apply" data-a="${a.id}" ${dis} aria-label="出願">${opt(APPLY, a.apply)}</select></td><td>${ed ? `<select data-k="result" data-a="${a.id}" aria-label="結果" style="${isDue(a) ? "border-color:var(--acc);border-width:2px" : ""}">${opt(RESULTS, a.result)}</select>` : chip(a, false, false)}${PASS.has(a.result) ? `<div style="margin-top:3px;display:flex;gap:4px;align-items:center;flex-wrap:wrap" class="proc"><span class="tag">手続き</span>${ed ? `<select data-k="proc" data-a="${a.id}" aria-label="手続き" style="padding:2px 20px 2px 4px;font-size:14px;max-width:none">${opt(PROCS, a.proc || "未手続き")}</select>` : `<span class="tag">${esc(a.proc || "")}</span>`}${dstBtn(a, ed)}</div>` : ""}</td><td class="ckc">${ckS(a)}</td></tr>`;
 }
 function editLedger(e, draw) {
   const a = appOf(e.dataset.a);
@@ -11893,11 +12038,11 @@ function check() {
             .map(([k, v]) => {
               const [c, kind] = k.split("|");
               return `<h2>${esc(kind)} <span class="num" style="color:var(--acc)">${v.length}</span> <span class="tag">${CATS[c]}</span></h2>
-      <table class="stack"><thead><tr><th>生徒</th><th>内容</th></tr></thead><tbody>${v
+      <table class="stack chk"><thead><tr><th>生徒</th><th>内容</th></tr></thead><tbody>${v
         .sort((a, b) => (a.sid && b.sid ? sortS(S(a.sid), S(b.sid)) : 0))
         .map(
           (x) =>
-            `<tr class="go" tabindex="0" ${x.sid ? `data-sid="${x.sid}"${x.aid ? ` data-aid="${x.aid}"` : ""}` : 'data-m="1"'}><td style="white-space:nowrap">${x.sid ? esc(sName(S(x.sid))) : "学校マスタ"}</td><td>${esc(x.msg)}</td></tr>`,
+            `<tr class="go" tabindex="0" ${x.sid ? `data-sid="${x.sid}"${x.aid ? ` data-aid="${x.aid}"` : ""}` : 'data-m="1"'}><td style="white-space:nowrap">${x.sid ? esc(sName(S(x.sid))) : "学校マスタ"}</td><td><div class="msg">${esc(x.msg)}</div></td></tr>`,
         )
         .join("")}</tbody></table>`;
             })
@@ -12610,7 +12755,7 @@ function trGrid(R, k, ax, marks) {
       "",
     )}</tbody></table></div><p class="note"><span class="tp">数字だけ</span>は合格した先輩、<span class="tf">×の付いた数字</span>は不合格だった先輩の人数。★は今年受ける生徒(下の表の番号)。${useY ? `縦は内申(1〜3年の9教科合計、135点満点)を3点ごと、` : ""}横は${trAxLbl(k, ax)}を${xb}${ax === "dev" ? "" : "点"}ごとにまとめています。${noY ? `内申のない先輩${noY}人は図に入っていません。` : ""}</p>`;
 }
-const TR_CSS = `<style>.trg td,.trg th{padding:2px 4px;text-align:center;min-width:36px;font-size:13px;white-space:nowrap}.trg tbody th{text-align:right}.trg td.pp{background:var(--sea2)}.trg td.mk{outline:2px solid var(--ink);outline-offset:-2px}.tp{color:var(--pass);font-weight:700;margin:0 2px}.tf{color:var(--acc);font-weight:700;margin:0 2px}.tm{color:var(--ink);font-weight:700;margin-left:2px}</style>`;
+const TR_CSS = `<style>.trg td,.trg th{padding:2px 4px;text-align:center;min-width:36px;font-size:14px;white-space:nowrap}.trg tbody th{text-align:right}.trg td.pp{background:var(--sea2)}.trg td.mk{outline:2px solid var(--ink);outline-offset:-2px}.tp{color:var(--pass);font-weight:700;margin:0 2px}.tf{color:var(--acc);font-weight:700;margin:0 2px}.tm{color:var(--ink);font-weight:700;margin-left:2px}</style>`;
 const trAxisSelect = (ax, ok) =>
   `<select id="tax" ${ok ? "" : "disabled"}>${opt(
     [
@@ -12946,7 +13091,7 @@ function trSeniorsHtml(R, v) {
   return `<details ${R.length <= 40 ? "open" : ""}><summary class="note noprint">開く・閉じる(${R.length}人)</summary><div class="scroll"><table><thead><tr><th class="n">#</th><th class="n">偏差値<br>3科・5科</th><th class="n">得点<br>3科・5科</th><th class="n">内申<br>1年・2年・3年</th><th class="n">内申<br>計</th><th>合否</th><th>一緒に受けた学校</th><th>加点要素</th></tr></thead><tbody>${sorted
     .map(
       (x, i) =>
-        `<tr><td class="n">${i + 1}</td><td class="n">${x.d3 ?? "—"}・${x.d5 ?? "—"}</td><td class="n">${x.s3 ?? "—"}・${x.s5 ?? x.score ?? "—"}</td><td class="n">${(x.n || []).map((z) => z ?? "—").join("・")}</td><td class="n"><b>${x.nt ?? ""}</b></td><td><span class="chip ${x.res === "合格" ? "ok" : "ng"}">${x.res === "合格" ? "○" : "×"}</span></td><td style="font-size:13px">${esc(
+        `<tr><td class="n">${i + 1}</td><td class="n">${x.d3 ?? "—"}・${x.d5 ?? "—"}</td><td class="n">${x.s3 ?? "—"}・${x.s5 ?? x.score ?? "—"}</td><td class="n">${(x.n || []).map((z) => z ?? "—").join("・")}</td><td class="n"><b>${x.nt ?? ""}</b></td><td><span class="chip ${x.res === "合格" ? "ok" : "ng"}">${x.res === "合格" ? "○" : "×"}</span></td><td style="font-size:14px">${esc(
           String(x.o || "")
             .split(";")
             .filter(Boolean)
@@ -13607,8 +13752,13 @@ function restoreApp(x) {
 }
 
 /* ---------- このアプリについて(更新履歴・ライセンス) ---------- */
-const APP_VER = "1.24";
+const APP_VER = "1.25";
 const CHANGES = [
+  [
+    "1.25",
+    "2026-12-28",
+    "読みやすさをさらに直した。(1) 生徒のページの受験は、学校と入力欄の下に「進み具合」「注意・目安」を分けて並べた。(2) 画面の小さい文字を14px以上にし、説明の文は1行40字ほどで折り返す。(3) 左メニューの見出しと項目の左端、「入力漏れ・点検」の表の列の位置をそろえた。",
+  ],
   [
     "1.24",
     "2026-12-27",
@@ -13799,7 +13949,7 @@ function aboutPage() {
    <li>私立高校の入試日程: 各校の令和9年度募集要項など(学校マスタの備考に出典)。変わることがあるので、各校の最新の要項で確かめてください。</li>
    <li>練習モードの生徒・模試・追跡データ・保護者の連絡先は、すべて架空です。</li></ul></div>
   <h2>更新履歴</h2>
-  <table><thead><tr><th>版</th><th>日付</th><th>内容</th></tr></thead><tbody>${CHANGES.map(([v, d, t]) => `<tr><td class="num" style="white-space:nowrap">${v}</td><td style="white-space:nowrap">${d.replace(/-/g, "/")}</td><td>${esc(t)}</td></tr>`).join("")}</tbody></table>`;
+  <table><thead><tr><th>版</th><th>日付</th><th>内容</th></tr></thead><tbody>${CHANGES.map(([v, d, t]) => `<tr><td class="num" style="white-space:nowrap">${v}</td><td style="white-space:nowrap">${d.replace(/-/g, "/")}</td><td><p style="margin:0">${esc(t)}</p></td></tr>`).join("")}</tbody></table>`;
 }
 
 /* ==================== 第5部 架空データ(試用のためのサンプル) ==================== */
