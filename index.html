@@ -2191,7 +2191,7 @@ td input[type="checkbox"] {
 /* 学校名の欄: 名前の途中では折り返さず、かっこの前や空白で折り返す */
 td.sn {
   word-break: keep-all;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .kpis:not(.home) .kpi.z .v {
   line-height: 38px;
@@ -2353,6 +2353,54 @@ nav.side .navbig {
 @media (max-width: 600px) {
   .kpis.home .kpi:not(.z) {
     flex-basis: 100%;
+  }
+}
+/* 印刷: 入力欄は枠を消して中身だけを出し、空の日付は手で書ける下線にする。注意は色でなく太字と下線で示す */
+@media print {
+  :root,
+  :root[data-theme] {
+    --acc: #000;
+    --seal: #000;
+    --pass: #000;
+  }
+  td.nb {
+    white-space: nowrap;
+  }
+  .alert,
+  .kpi.hot .v,
+  .chip.due {
+    font-weight: 700 !important;
+    text-decoration: underline;
+  }
+  main :is(input, select):not([type="checkbox"], [type="radio"]) {
+    appearance: none;
+    border-color: transparent !important;
+    background: none;
+    min-height: 0;
+    padding: 0 2px !important;
+    font-size: inherit !important;
+  }
+  main td input[type="checkbox"] {
+    top: 0;
+  }
+  main :is(th, td) {
+    font-size: 13px;
+  }
+  main input::placeholder {
+    color: transparent;
+  }
+  main input::-webkit-calendar-picker-indicator {
+    display: none;
+  }
+  main input.noval {
+    color: transparent;
+    border-bottom-color: #888 !important;
+    border-radius: 0;
+  }
+}
+@media print {
+  .gtbl td {
+    vertical-align: middle;
   }
 }
 </style>
@@ -6038,6 +6086,10 @@ function doPrint() {
   attempt("印刷できない", () => window.print());
   setTimeout(() => toast("印刷の画面が出ないときは、Edge か Chrome で開き直して印刷してください"), 300);
 }
+/* 印刷の前に、空の日付の欄に印を付ける(「年/月/日」の字を紙に出さず、手で書ける下線にする) */
+addEventListener("beforeprint", () =>
+  document.querySelectorAll('main input[type="date"]').forEach((e) => e.classList.toggle("noval", !e.value)),
+);
 const printHd = (t) =>
   `<div class="print-hd"><span>取扱注意 ${esc(t)}</span><span>${esc(D.year || "")} 出力 ${stamp()}</span></div>`;
 
@@ -7447,7 +7499,7 @@ function list(title, arr, sub, hot) {
           .slice(0, 12)
           .map((a) => {
             const s = S(a.sid);
-            return `<tr class="go" tabindex="0" data-sid="${s.id}" data-aid="${a.id}"><td style="white-space:nowrap">${esc(sName(s))}</td><td>${esc(short(info(a).name))} <span class="tag nb">${esc(info(a).type)}</span></td><td>${sub(a)}</td></tr>`;
+            return `<tr class="go" tabindex="0" data-sid="${s.id}" data-aid="${a.id}"><td style="white-space:nowrap">${esc(sName(s))}</td><td class="sn">${esc(short(info(a).name))} <span class="tag nb">${esc(info(a).type)}</span></td><td>${sub(a)}</td></tr>`;
           })
           .join("")}</tbody></table>${arr.length > 12 ? `<p class="note">ほか${arr.length - 12}件</p>` : ""}`
       : '<p class="empty">ありません</p>')
@@ -10184,7 +10236,7 @@ function scoreBox(id) {
           .map((a) => {
             const c = chance(id, info(a).name, a.course),
               g = trGroupFor(a, trGroups());
-            return `<tr><td>${esc(short(info(a).name))} <span class="tag"><span class="nb">${esc(a.course || "")}</span> <span class="nb">${esc(info(a).type)}</span></span></td><td>${esc(chanceText(c))}</td><td>${mokuTag(a)}</td><td>${g ? `<button type="button" class="sm" style="white-space:nowrap" data-trgo="${esc(g.key)}">分布図</button>` : ""}</td></tr>`;
+            return `<tr><td class="sn">${esc(short(info(a).name))} <span class="tag"><span class="nb">${esc(a.course || "")}</span> <span class="nb">${esc(info(a).type)}</span></span></td><td>${esc(chanceText(c))}</td><td>${mokuTag(a)}</td><td>${g ? `<button type="button" class="sm" style="white-space:nowrap" data-trgo="${esc(g.key)}">分布図</button>` : ""}</td></tr>`;
           })
           .join("")}</tbody></table>`
       : ""
@@ -11041,7 +11093,7 @@ function soudanPage() {
     st.sosc,
   )}</select><span class="sp"></span><button type="button" id="pr">印刷</button></div>
   <p class="note">${rows.length}件のうち、相談の記録がないもの ${rows.filter((r) => !r.so.length).length}件、結果が○ ${rows.filter((r) => r.so.some((x) => x.result === "○")).length}件</p>
-  <div class="scroll"><table><thead><tr><th>組</th><th>番</th><th>氏名</th><th>学校</th><th>入試区分</th><th>受験方法</th><th>内申と目安</th><th>相談</th></tr></thead><tbody>${rows.map(({ a, s, so }) => `<tr class="go" tabindex="0" data-sid="${s.id}" data-aid="${a.id}"><td>${s.kumi}</td><td>${s.ban}</td><td>${esc(s.name)}</td><td>${esc(short(info(a).name))}</td><td>${esc(info(a).type)}</td><td>${esc(a.method || "")}</td><td>${mokuTag(a) || '<span class="tag">目安なし</span>'}</td><td>${so.length ? so.map((x) => `<span class="chip ${souCls(x.result)}">${md(x.date)} ${esc(x.result || "未")}</span>`).join("") : '<span class="chip due">記録なし</span>'}</td></tr>`).join("") || '<tr><td colspan="8" class="empty">私立を受ける生徒はいません。</td></tr>'}</tbody></table></div>`;
+  <div class="scroll"><table><thead><tr><th>組</th><th>番</th><th>氏名</th><th>学校</th><th>入試区分</th><th>受験方法</th><th>内申と目安</th><th>相談</th></tr></thead><tbody>${rows.map(({ a, s, so }) => `<tr class="go" tabindex="0" data-sid="${s.id}" data-aid="${a.id}"><td>${s.kumi}</td><td>${s.ban}</td><td class="nb">${esc(s.name)}</td><td class="sn">${esc(short(info(a).name))}</td><td class="nb">${esc(info(a).type)}</td><td>${esc(a.method || "")}</td><td>${mokuTag(a) || '<span class="tag">目安なし</span>'}</td><td>${so.length ? so.map((x) => `<span class="chip ${souCls(x.result)}">${md(x.date)} ${esc(x.result || "未")}</span>`).join("") : '<span class="chip due">記録なし</span>'}</td></tr>`).join("") || '<tr><td colspan="8" class="empty">私立を受ける生徒はいません。</td></tr>'}</tbody></table></div>`;
   bindSt("#fc", "socls", soudanPage);
   bindSt("#fs", "sosc", soudanPage);
   $("#pr").onclick = doPrint;
@@ -11457,7 +11509,7 @@ function sendPage() {
           ed = canEdit(s) ? "" : "disabled",
           late = sendOpen(a) && i.applyTo && diff(i.applyTo, t) <= 3,
           over = !isLive(a) && !sd.arrive; // 記録は空いているが、もう問わない
-        return `<tr><td><input type="checkbox" class="ck" data-a="${a.id}" style="min-height:0;width:24px;height:24px" aria-label="選ぶ"></td><td style="white-space:nowrap"><a href="#student-${s.id}">${esc(sName(s))}</a></td><td>${esc(short(i.name))} <span class="tag nb">${esc(i.type)}</span>${over ? ` <span class="tag done">${a.result === "未発表" ? "試験済み" : esc(a.result)}</span>` : ""}</td><td style="white-space:nowrap">${esc(modeOf(a).doc)}</td><td class="${late ? "alert" : ""}">${md(i.applyTo) || "—"}</td>
+        return `<tr><td><input type="checkbox" class="ck" data-a="${a.id}" style="min-height:0;width:24px;height:24px" aria-label="選ぶ"></td><td style="white-space:nowrap"><a href="#student-${s.id}">${esc(sName(s))}</a></td><td class="sn">${esc(short(i.name))} <span class="tag nb">${esc(i.type)}</span>${over ? ` <span class="tag done">${a.result === "未発表" ? "試験済み" : esc(a.result)}</span>` : ""}</td><td style="white-space:nowrap">${esc(modeOf(a).doc)}</td><td class="${late ? "alert" : ""}">${md(i.applyTo) || "—"}</td>
       <td><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-sd="${a.id}|made" ${sd.made ? "checked" : ""} ${ed} style="min-height:0;width:24px;height:24px"><span class="tag">${sd.made ? md(sd.made).replace(/\(.\)/, "") : ""}</span></label></td>
       <td>${sd.env ? `<span class="tag nb">印刷済み ${md(sd.env).replace(/\(.\)/, "")}</span>` : '<span class="tag">—</span>'}</td>
       <td><input type="date" data-sd="${a.id}|sent" value="${esc(sd.sent || "")}" ${ed} style="width:10.5em" aria-label="発送日"></td>
@@ -11904,7 +11956,7 @@ function confirmPage() {
             (a) => {
               const s = S(a.sid),
                 i = info(a);
-              return `<tr><td>${ok ? `<input type="checkbox" class="ck" data-a="${a.id}" style="min-height:0;width:24px;height:24px" aria-label="選ぶ">` : ""}</td><td><a href="#student-${s.id}">${esc(sName(s))}</a></td><td>${esc(short(i.name))} <span class="tag nb">${esc(i.type)}</span></td><td>${chg(a)}</td><td class="tag">${a.upd ? esc(a.upd.by) + "<br>" + esc(a.upd.at) : ""}</td></tr>`;
+              return `<tr><td>${ok ? `<input type="checkbox" class="ck" data-a="${a.id}" style="min-height:0;width:24px;height:24px" aria-label="選ぶ">` : ""}</td><td><a href="#student-${s.id}">${esc(sName(s))}</a></td><td class="sn">${esc(short(i.name))} <span class="tag nb">${esc(i.type)}</span></td><td>${chg(a)}</td><td class="tag">${a.upd ? esc(a.upd.by) + "<br>" + esc(a.upd.at) : ""}</td></tr>`;
             },
           ).join("")}</tbody></table>`
         : '<p class="empty">ありません</p>') +
@@ -12517,7 +12569,7 @@ const trMax = (L, f) => {
 };
 const trAxLbl = (k, ax) => `${k}科${ax === "dev" ? "偏差値" : "得点"}`;
 const trRate = (r) => (r && r.juken && r.gokaku ? (r.juken / r.gokaku).toFixed(2) : "");
-/* 合否分布図: 縦が内申(3点ごと)、横が偏差値(2ごと)か得点。紺の数字が合格、オレンジが不合格、★が今年の生徒 */
+/* 合否分布図: 縦が内申(3点ごと)、横が偏差値(2ごと)か得点。数字だけが合格、×付きが不合格、★が今年の生徒 */
 function trGrid(R, k, ax, marks) {
   const pts = R.map((x) => ({ x: trVal(x, k, ax), y: x.nt, p: x.res === "合格" })).filter((o) => o.x != null);
   if (!pts.length) return '<p class="empty">分布図に使える値がありません。</p>';
@@ -12550,13 +12602,13 @@ function trGrid(R, k, ax, marks) {
               p = c.filter((o) => o.p).length,
               f = c.length - p,
               mk = M.filter((o) => inB(o, xv, yv));
-            return `<td class="${mk.length ? "mk" : ""}${c.length && p >= f ? " pp" : ""}">${p ? `<span class="tp">${p}</span>` : ""}${f ? `<span class="tf">${f}</span>` : ""}${mk.length ? `<span class="tm" title="${esc(mk.map((o) => o.name).join("、"))}">★${mk.map((o) => o.no).join(",")}</span>` : ""}</td>`;
+            return `<td class="${mk.length ? "mk" : ""}${c.length && p >= f ? " pp" : ""}">${p ? `<span class="tp">${p}</span>` : ""}${f ? `<span class="tf">×${f}</span>` : ""}${mk.length ? `<span class="tm" title="${esc(mk.map((o) => o.name).join("、"))}">★${mk.map((o) => o.no).join(",")}</span>` : ""}</td>`;
           })
           .join("")}</tr>`,
     )
     .join(
       "",
-    )}</tbody></table></div><p class="note"><span class="tp">紺の数字</span>は合格した先輩、<span class="tf">オレンジの数字</span>は不合格だった先輩の人数。★は今年受ける生徒(下の表の番号)。${useY ? `縦は内申(1〜3年の9教科合計、135点満点)を3点ごと、` : ""}横は${trAxLbl(k, ax)}を${xb}${ax === "dev" ? "" : "点"}ごとにまとめています。${noY ? `内申のない先輩${noY}人は図に入っていません。` : ""}</p>`;
+    )}</tbody></table></div><p class="note"><span class="tp">数字だけ</span>は合格した先輩、<span class="tf">×の付いた数字</span>は不合格だった先輩の人数。★は今年受ける生徒(下の表の番号)。${useY ? `縦は内申(1〜3年の9教科合計、135点満点)を3点ごと、` : ""}横は${trAxLbl(k, ax)}を${xb}${ax === "dev" ? "" : "点"}ごとにまとめています。${noY ? `内申のない先輩${noY}人は図に入っていません。` : ""}</p>`;
 }
 const TR_CSS = `<style>.trg td,.trg th{padding:2px 4px;text-align:center;min-width:36px;font-size:13px;white-space:nowrap}.trg tbody th{text-align:right}.trg td.pp{background:var(--sea2)}.trg td.mk{outline:2px solid var(--ink);outline-offset:-2px}.tp{color:var(--pass);font-weight:700;margin:0 2px}.tf{color:var(--acc);font-weight:700;margin:0 2px}.tm{color:var(--ink);font-weight:700;margin-left:2px}</style>`;
 const trAxisSelect = (ax, ok) =>
@@ -12570,7 +12622,7 @@ const trAxisSelect = (ax, ok) =>
 function trGroupRow(g) {
   const P = g.recs.filter((x) => x.res === "合格"),
     r = (g.info?.ratio || []).find((z) => z.y === g.year) || g.info?.ratio?.[0];
-  return `<tr class="go" tabindex="0" data-trk="${esc(g.key)}"><td><b>${esc(g.label)}</b>${g.own ? ' <span class="tag">自校の結果</span>' : ""}${g.info?.demo ? ' <span class="tag">※サンプル</span>' : ""}</td><td class="tag">${esc(g.year)}</td><td class="n">${g.recs.length}</td><td class="n">${P.length}</td><td class="n">${g.recs.length - P.length}</td><td class="n">${trMin(P, (x) => x.nt) ?? ""}</td><td class="n">${trMin(P, (x) => x["d" + g.k]) ?? ""}${trMin(P, (x) => x["d" + g.k]) != null ? `<span class="tag">(${g.k}科)</span>` : ""}</td><td class="n">${trRate(r)}</td><td class="n">${trAppsFor(g).length || ""}</td></tr>`;
+  return `<tr class="go" tabindex="0" data-trk="${esc(g.key)}"><td class="sn"><b>${esc(g.label)}</b>${g.own ? ' <span class="tag">自校の結果</span>' : ""}${g.info?.demo ? ' <span class="tag">※サンプル</span>' : ""}</td><td class="tag nb">${esc(g.year)}</td><td class="n">${g.recs.length}</td><td class="n">${P.length}</td><td class="n">${g.recs.length - P.length}</td><td class="n">${trMin(P, (x) => x.nt) ?? ""}</td><td class="n">${trMin(P, (x) => x["d" + g.k]) ?? ""}${trMin(P, (x) => x["d" + g.k]) != null ? `<span class="tag">(${g.k}科)</span>` : ""}</td><td class="n">${trRate(r)}</td><td class="n">${trAppsFor(g).length || ""}</td></tr>`;
 }
 function trStudentRow(s, G) {
   const me = myChiku(s.id),
@@ -13560,7 +13612,7 @@ const CHANGES = [
   [
     "1.24",
     "2026-12-27",
-    "『伝わるデザインの基本』の考え方で見た目を直した。(1) 注意の色を赤からオレンジに変えた。朱は主事の「済」印だけに使う。注意の件数は太字でも示し、色が見分けにくくても分かる。(2) ホームは「いま残っていること」を「この時期にすること」より上に出す。(3) 受験台帳は、同じ生徒の行を同じ地色のかたまりで示す。ほかの長い一覧は1行おきに薄い地色を付けた。(4) 表の中の文字と入力欄の高さをそろえ、数の列は見出しも右にそろえた。(5) 学校マスタの日程は、入試区分・日付・補足の位置をそろえた。(6) 文章の行の間を広げ、言葉の途中で折り返しにくくした。数字の書体と、角の丸みをそろえた。(7) 一覧の中の「削除」は目立たない色にした。(8) 印刷は、白黒でも合格・注意の札が読めるようにした。",
+    "『伝わるデザインの基本』の考え方で見た目を直した。(1) 注意の色を赤からオレンジに変えた。朱は主事の「済」印だけに使う。注意の件数は太字でも示し、色が見分けにくくても分かる。(2) ホームは「いま残っていること」を「この時期にすること」より上に出す。(3) 受験台帳は、同じ生徒の行を同じ地色のかたまりで示す。ほかの長い一覧は1行おきに薄い地色を付けた。(4) 表の中の文字と入力欄の高さをそろえ、数の列は見出しも右にそろえた。(5) 学校マスタの日程は、入試区分・日付・補足の位置をそろえた。(6) 文章の行の間を広げ、言葉の途中で折り返しにくくした。数字の書体と、角の丸みをそろえた。(7) 一覧の中の「削除」は目立たない色にした。(8) 印刷は、白黒でも合格・注意の札が読めるようにした。入力欄の枠は出さず、空の日付は手で書ける下線にした。(9) 入力の窓は、削除を保存から離した。見るだけの立場では、表の入力欄を普通の文字で見せる。(10) 画面の拡大率125%でも上の帯を1段に収め、表を横に送っても氏名が残る。スマートフォンのメニューの崩れを直した。(11) 合否分布図の不合格に「×」を付け、色が分からなくても読めるようにした。",
   ],
   [
     "1.23",
